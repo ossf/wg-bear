@@ -293,6 +293,8 @@ The Africa SIG update presentation includes a **five-step onboarding guide** for
 | 3 | Introduce yourself to the community |
 | 4 | Explore other community channels and project discussions |
 | 5 | Read contribution resources and reach out with questions |
+| 6 | Contribute to a [GitHub issue or pull request](https://github.com/ossf/wg-bear/issues) |
+| 7 | Attend a [BEAR WG biweekly community meeting](https://calendar.google.com/calendar?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ) |
 
 These steps provide a starting point for community participation and should be treated as guidance rather than a formal onboarding policy until the SIG confirms them as official.
 
@@ -309,9 +311,11 @@ The table below records milestones drawn from the available BEAR meeting notes a
 |---|---|---|
 | December 2023 | BEAR Working Group formed (formerly DEI WG) | BEAR README |
 | November 4, 2025 | Open Source & Security Africa updates and community meeting plans discussed | BEAR meeting notes |
-| November 18, 2025 | Africa SIG proposal and 2026 roadmap discussed at BEAR meeting | BEAR meeting notes |
-| December 2, 2025 | Feedback and voting process for the proposed SIG discussed | BEAR meeting notes |
-| December 16, 2025 | No votes against the OSSAfrica SIG proposal recorded; next steps discussed | BEAR meeting notes |
+| November 18, 2025 | Africa SIG proposal presented; objectives, country chapters, and 2026 roadmap discussed | BEAR meeting notes — §3 |
+| December 2, 2025 | Community feedback and voting process for the proposed SIG discussed | BEAR meeting notes — §3 |
+| December 16, 2025 | No votes against the OSSAfrica SIG proposal recorded; next steps agreed | BEAR meeting notes — §3 |
+| 2025 (date TBC) | African open-source cybersecurity research proposal raised; funding gap identified; David Wheeler suggested exploring alternative funding | Africa SIG presentation — §5 |
+| 2025 (date TBC) | Africa Cyberfest held — first OpenSSF-sponsored event in Africa; UNILAG collaboration initiated | Africa SIG presentation — §4 |
 | August 28–30, 2026 | PyCon Togo — Harmony listed as speaker (outcome awaiting confirmation) | Africa SIG presentation |
 | October 24, 2026 | KCD Nigeria — sponsorship and participation listed (outcome awaiting confirmation) | Africa SIG presentation |
 
@@ -380,19 +384,32 @@ Each activity should have a clear evidence trail before being reported as comple
 
 | Activity | Current status | Evidence available | Follow-up required |
 |---|---|---|---|
+| **Section 3 — Formation and Development** | | | |
+| Africa SIG proposal development and community discussion | ✅ Completed | BEAR meeting notes Nov–Dec 2025; GitHub Issue #20 | No further action — milestone confirmed |
+| Voting process — no votes against SIG proposal | ✅ Completed | BEAR meeting notes — December 16, 2025 | Confirm formal resolution language and quorum |
+| SIG next steps agreed post-vote | ⏳ Awaiting Confirmation | December 16, 2025 meeting notes | Link specific agreed actions and owners |
+| **Section 5 — Research and Ecosystem Development** | | | |
+| African open-source cybersecurity research proposal raised | ⏳ Awaiting Confirmation | Proposal described in presentation | Obtain full proposal document |
+| Funding gap identified by OpenSSF | ⏳ Awaiting Confirmation | Described in presentation | Confirm current funding status |
+| Alternative funding exploration (suggested by David Wheeler) | 📋 Planned | Described in presentation | Confirm any funding approaches pursued |
+| Research partners or collaborators identified | ⏳ Awaiting Confirmation | Not yet documented | Identify and confirm potential partners |
+| **Section 4 — Community Activities** | | | |
 | Africa Cyberfest event | ⏳ Awaiting Confirmation | Described in presentation | Confirm event date, location, and outcomes |
 | Africa Cyberfest blog | ⏳ Awaiting Confirmation | Under review at time of presentation | Add published URL when available |
 | UNILAG NitHub Cybersecurity Talent Showcase | ⏳ Awaiting Confirmation | Described in presentation | Confirm event date, participant numbers, and outcomes |
 | David Wheeler virtual OpenSSF introduction | ⏳ Awaiting Confirmation | Described in presentation | Confirm delivery and any recording |
 | Students joining OpenSSF Slack | ⏳ Awaiting Confirmation | Described in presentation | Confirm number of students and continued participation |
 | LinkedIn contributor outreach posts | ⏳ Awaiting Confirmation | Posts described in presentation | Add post URLs, publication dates, and engagement figures |
-| African open-source cybersecurity research proposal | 📋 Planned | Proposal described in presentation | Confirm funding status and implementation decisions |
+| **Events** | | | |
 | PyCon Togo speaking engagement | ⏳ Awaiting Confirmation | Listed in presentation (event date passed) | Confirm attendance and session delivery |
 | KCD Nigeria sponsorship and participation | ⏳ Awaiting Confirmation | Listed in presentation (event date passed) | Confirm sponsorship, speaking, and booth outcomes |
+| **Governance** | | | |
 | SIG workstream framework | ⏳ Awaiting Confirmation | GitHub issues #24 and #25 open | Link final agreed structure and approved processes |
 | SIG leads election process | ⏳ Awaiting Confirmation | GitHub issue #24 | Confirm approved process and any elections held |
-| Contributor onboarding guidance | ⏳ Awaiting Confirmation | Five-step guide in presentation | Verify current Slack links and channel names |
+| **Onboarding and Mentorship** | | | |
+| Contributor onboarding guidance | ⏳ Awaiting Confirmation | Seven-step guide in this document | Verify current Slack links and channel names |
 | Mentorship planning (BEAR WG) | 🔄 In Progress | Documented in 2025 BEAR meeting notes and Roadmap | Confirm Africa SIG-specific mentorship activities |
+| **Roadmap** | | | |
 | 2026 roadmap development | 🔄 In Progress | Discussed in December 2025 BEAR meeting notes | Link final published roadmap |
 
 ---

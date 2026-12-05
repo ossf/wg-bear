@@ -4,9 +4,9 @@ Welcome! We're excited that you're interested in contributing to the Belonging, 
 
 ## How to Connect with Us
 
-- **Public Calendar:** Stay informed about our meetings, events, and activities by checking our [public calendar](#https://calendar.google.com/calendar/u/0/r?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ).
+- **Public Calendar:** Stay informed about our meetings, events, and activities by checking our [public calendar](https://calendar.google.com/calendar/u/0/r?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ).
 
-- **Slack Channel:** Join the conversation on our #wg-bear [OpenSSF Slack channel](#https://openssf.slack.com/join/shared_invite/zt-2sa4ub3pw-TKfiwHzTINSQY4ZSunhnSw#/shared-invite/email). This is the best place to ask questions, share ideas, and collaborate.
+- **Slack Channel:** Join the conversation on our #wg-bear [OpenSSF Slack channel](https://openssf.slack.com/join/shared_invite/zt-2sa4ub3pw-TKfiwHzTINSQY4ZSunhnSw#/shared-invite/email). This is the best place to ask questions, share ideas, and collaborate.
 
 ## How to Contribute
 
@@ -14,7 +14,7 @@ We value all contributions, from improving documentation to participating in dis
 
 ### 1. Participate in Discussions
 
-- Join our #wg-bear channel via the [OpenSSF Slack channel](#https://openssf.slack.com/join/shared_invite/zt-2sa4ub3pw-TKfiwHzTINSQY4ZSunhnSw#/shared-invite/email).
+- Join our #wg-bear channel via the [OpenSSF Slack channel](https://openssf.slack.com/join/shared_invite/zt-2sa4ub3pw-TKfiwHzTINSQY4ZSunhnSw#/shared-invite/email).
 
 - Attend working group meetings listed on the public calendar.
 

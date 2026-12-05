@@ -1,7 +1,7 @@
 
 # Belonging, Empowerment, Allyship and Representation (BEAR) for Open Source Developers
 
-## Welcome to the OpenSSF BEAR Working Group!</h1>
+## Welcome to the OpenSSF BEAR Working Group!
 
 Anyone is welcome to join our open discussions related to the group's mission and charter.
 
@@ -22,6 +22,8 @@ Check out our [schedule](https://docs.google.com/spreadsheets/d/1aTAUL4YAlB5a_LC
 
 * Conference talks: We collaborate with community members and other purpose related groups to
 host panel discussions and meetups at industry conferences. Feel free to [reach out](#communication-channels) if you'd like to join us at an upcoming conference!
+
+* LFX Mentorship: We sponsor hands-on open source security mentorship projects through the [LFX Mentorship platform](https://mentorship.lfx.linuxfoundation.org/). Prospective mentees and contributors can join `#wg-bear` on [OpenSSF Slack](https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U) for mentorship discussions and updates on project-specific repositories.
 
 ## Working Group Info
 

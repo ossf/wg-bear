@@ -27,7 +27,7 @@ host panel discussions and meetups at industry conferences. Feel free to [reach 
 
 ### Meeting Schedule
 
-Every 2 weeks, Tuesday 11am EST. The meeting invite is available on the [public OSSF calendar](https://calendar.google.com/calendar?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ)
+Every other Wednesday at 11 a.m. Eastern Time. Check the [public OSSF calendar](https://calendar.google.com/calendar?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ) for upcoming dates and exceptions.
 
 ### Core Team
 

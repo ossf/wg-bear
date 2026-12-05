@@ -53,6 +53,12 @@ Anyone is welcome to join our open discussions related to the group's mission an
 * [2025 Meeting Minutes](https://docs.google.com/document/d/17j8uN_radgNcY4G8u1Ua8FN__lUL4TeUN0gb-D2TrZ4/edit?tab=t.0)
 * [2024 Meetings Minutes](https://docs.google.com/document/d/1zGTOJdFVIMnixT3EFQ6_bbQ0iy7f4Z4TxhX9A5VY9TM/edit#heading=h.9m0zi4b0wnne)
 
+#### Winter 2027 mentorship
+
+The [inherited supply chain risk project](https://mentorship.linuxfoundation.org/programs/fa3d8ae0-1ee1-4589-9d9e-00a9b3edd61a)
+includes an open question about missing Scorecard results. The
+[Scorecard coverage proposal](./Mentorship/scorecard-coverage.md) gives a worked example.
+
 #### Communication Channels
 
 * Official communications occur on the BEAR Working Group [mailing list](https://lists.openssf.org/g/openssf-wg-bear)

@@ -1,0 +1,194 @@
+# Inherited supply chain risk: integration pilot
+
+An initial, self-contained contribution for the
+[BEAR mentorship project](https://mentorship.linuxfoundation.org/programs/fa3d8ae0-1ee1-4589-9d9e-00a9b3edd61a).
+This directory is proposed for review; it does not establish an official research
+methodology or assume that this working-group repository will host the final project.
+
+The pilot connects versioned package graphs, independently scanned distribution
+metadata, repository security practices and public vulnerability matches. The
+three-project convenience sample validates integration across PyPI and npm. It
+cannot establish how common inherited risk is across either ecosystem.
+
+## What runs
+
+1. Collect a resolved dependency graph for each pinned release from deps.dev.
+   Preserve graph errors and compute shortest observed dependency depths.
+2. Retrieve explicit package-to-source associations. Retain their provenance;
+   conflicting repositories stay ambiguous. Registry metadata is not automatically
+   proof of release provenance.
+3. Download a wheel or npm archive for each returned package version and verify
+   its registry digest. Extract only the wheel's `METADATA` or npm `package.json`.
+   Do not install packages, run lifecycle scripts or build source distributions.
+4. Generate native Syft JSON and CycloneDX SBOMs from those authentic metadata
+   files. Record which graph identities were actually observed. Preserve registry
+   version aliases, such as a registry answering `3.20.0` with version `3.20`.
+5. Retrieve available OpenSSF Scorecard results and query OSV for exact versioned
+   package URLs. Preserve the request, response bytes, timestamps and SHA-256
+   digests. A run reuses its saved responses; a new collection uses a new directory.
+6. Analyse check scores, inherited signals, shared package versions, threshold
+   sensitivity and optional dependency-depth limits.
+7. Ingest a labelled, derived CycloneDX view into GUAC. Link the same snapshot's
+   packages, repositories, Scorecards and positive OSV matches. Verify that GUAC
+   returns the expected package versions and actual dependency edges.
+
+The original Syft SBOM, deps.dev graph, and derived `joined.cdx.json` remain
+separate. Dependency edges in the joined view come from deps.dev. None of these
+outputs is claimed to be a complete installed-runtime SBOM.
+
+## Requirements
+
+- Python 3.11 or newer; no third-party Python packages.
+- [Syft](https://github.com/anchore/syft), tested with **v1.57.2**.
+- For graph ingestion, `guacone` and `guacgql` from
+  [GUAC](https://github.com/guacsec/guac), tested with **v1.1.0**.
+- Network access to deps.dev, api.securityscorecards.dev, api.osv.dev, PyPI,
+  files.pythonhosted.org and registry.npmjs.org during collection.
+
+Obtain binaries from the projects' releases and verify their published checksums.
+No GitHub API token, BigQuery credentials, package installation, or paid service
+is required by the collector. Binary installation is intentionally separate.
+
+## Run from the repository root
+
+```sh
+python3 -m unittest discover -s research/inherited-risk -p 'test_*.py' -v
+
+python3 research/inherited-risk/pilot.py collect \
+  --sample research/inherited-risk/sample.json \
+  --output research/inherited-risk/artifacts/my-run \
+  --syft /path/to/syft
+
+python3 research/inherited-risk/pilot.py analyze \
+  --run research/inherited-risk/artifacts/my-run --good 7 --low 5
+
+# Compare direct dependencies with the full observed graph.
+python3 research/inherited-risk/pilot.py analyze \
+  --run research/inherited-risk/artifacts/my-run --max-depth 1
+```
+
+Analysis is offline and overwrites `analysis.json` and `report.txt` in the selected
+run. Collection refuses to overwrite an existing `dataset.json`. A failed
+collection can resume using already saved HTTP responses; use a new run directory
+to request fresh upstream evidence.
+
+`example/dataset.json` is a portable snapshot of the live integration run. It
+retains the evidence URLs, hashes, collection times, graph edges, check values,
+mapping provenance and query outcomes needed to replay the analysis. Full HTTP
+response bodies and distribution archives remain in the collecting user's
+ignored `artifacts/` directory rather than being bundled in the repository.
+
+```sh
+# Copy first if you want to preserve the checked-in example reports.
+python3 research/inherited-risk/pilot.py analyze \
+  --run research/inherited-risk/example
+
+# Export another run into a portable, analysis-replayable snapshot.
+python3 research/inherited-risk/pilot.py export \
+  --run research/inherited-risk/artifacts/my-run \
+  --output /tmp/bear-example
+```
+
+## GUAC
+
+Start a fresh disposable backend in one terminal, then ingest in another:
+
+```sh
+guacgql --gql-backend keyvalue --gql-listen-port 18787
+
+python3 research/inherited-risk/guac.py \
+  --run research/inherited-risk/artifacts/my-run \
+  --endpoint http://127.0.0.1:18787/query \
+  --guacone /path/to/guacone
+```
+
+The demo backend is in memory. Use a disposable local development environment and
+stop it after the test. GUAC's server flag selects a port, not a loopback binding.
+The client uses no automatic external enrichment: that would change the saved
+evidence. Repository-level source associations do not assert that a package was
+built from the particular commit scanned by Scorecard. That inspected commit
+remains recorded in the raw Scorecard response and portable dataset.
+
+GUAC v1.1.0's keyvalue `HasSourceAt` helper dereferences `packageInput` when an
+ID-only package argument is used. The client supplies full package inputs to
+avoid that integration error. Requests, responses, ingestion logs and a final
+verification summary are written beneath the run's `guac/` directory.
+
+## Questions and interpretation
+
+| Project question | Pilot output | Interpretation |
+| --- | --- | --- |
+| Which checks show gaps across ecosystems? | `checks_by_root_ecosystem` | Counts assessed repositories, zero scores and scores below ten. Negative/unavailable checks are excluded from the assessed denominator. A non-maximal score is not automatically a failed security control. |
+| Do well-scored roots inherit signals? | Per-root counts and `threshold_sensitivity` | Root thresholds 6/7/8 and dependency thresholds 3/5 are illustrative definitions. Unknown dependency scores and unknown OSV outcomes remain explicit. |
+| How do observed signals vary by depth? | `by_depth` per project | Breaks down `dependencies`, `low_scoring_dependencies`, `osv_matched_dependencies`, `unknown_scores`, `unknown_osv`, and `syft_unobserved_dependencies` by shortest observed dependency depth (`"1"`, `"2"`, ...). |
+| Are weak points shared across roots? | `shared_observed_signals` | Includes only package versions observed beneath at least two sampled roots with a low score or public OSV match. It is not a centrality estimate for an ecosystem. |
+
+### Depth stratification and filtering
+
+- **`by_depth` scope:** Measures observed dependency counts, low Scorecard scores, public OSV matches, unknown Scorecard scores, unknown OSV outcomes, and Syft-unobserved dependencies at each integer depth.
+- **Direct vs. transitive:** Depth `1` represents direct dependencies; depth `2` and beyond represent transitive dependencies.
+- **Root exclusion:** Root packages (depth `0`) are excluded from inherited-risk and `by_depth` dependency metrics.
+- **Shortest observed path:** Dependency depth represents the shortest observed path from the root in the `deps.dev` graph.
+- **`--max-depth` filtering:** Passing `--max-depth 1` restricts `by_depth` and inherited dependency counts to direct dependencies only.
+- **Scorecard check summaries:** `checks_by_root_ecosystem` includes the root (depth `0`) and eligible dependency repositories within `--max-depth` (excluding deeper repositories beyond `--max-depth` when set).
+- **Unknowns remain explicit:** Unknown Scorecard scores and OSV errors/incomplete responses are counted separately and are never treated as clean results.
+
+The check table includes distinct root and dependency repositories, grouped by
+the root's ecosystem (restricted to the root and eligible dependencies within
+`--max-depth` when specified). A repository shared by several roots in that
+ecosystem is counted once. It is not a comparison restricted to the three root
+repositories.
+
+Scorecard measures current repository practices, not the practices at the
+dependency release's publication date. Its weighted aggregate is not a calibrated
+probability of compromise. An OSV match is not proof of reachability or
+exploitability, and an empty successful response does not prove a package safe.
+Vulnerability aliases are not counted as independent vulnerability totals: the
+report counts affected package versions instead.
+
+Only public OSV advisory identifiers are collected. Any newly discovered
+vulnerability should follow the repository's [security policy](../../SECURITY.md).
+Reporting should identify evidence and opportunities for support, not blame
+maintainers or publish a league table.
+
+## Validation and remaining research work
+
+The offline tests cover identity normalization, conflicting mappings, cycles,
+shortest paths, invalid edges, mismatched releases, missing scores, OSV errors and
+pagination, conditional denominators, and root versus inherited advisory counts.
+The initial validation passed 22 offline tests. The live study run matched all
+80 package versions in Syft and verified all 139 collected dependency edges,
+80 repository associations and 59 available Scorecards in a fresh GUAC backend.
+The extra file node and its containment edges represent the study SBOM itself.
+See `example/guac-verification.json` for the graph counts.
+
+`validation-sample.json` deliberately selects an old Requests release as a
+positive advisory control. It is separate from the study sample and must not be
+included in study estimates:
+
+```sh
+python3 research/inherited-risk/pilot.py collect \
+  --sample research/inherited-risk/validation-sample.json \
+  --output research/inherited-risk/artifacts/osv-control --syft /path/to/syft
+```
+
+The control verified 38 package/advisory associations in a separate fresh GUAC
+backend. Those include aliases and must not be interpreted as 38 distinct
+vulnerabilities. The checked-in control verification is separate from the study
+dataset and study summaries.
+
+The mentorship's research work remains: mentor-approved sampling and ecosystem
+coverage; a review of earlier Scorecard/vulnerability research; validation of
+repository associations and environment-specific graphs; broader depth/threshold
+comparisons; and the final dataset, research report, user guide and presentation.
+This pilot supplies a runnable starting point and evidence of the integration
+limits rather than claiming those outcomes complete.
+
+## References
+
+- [deps.dev API](https://docs.deps.dev/api/v3/)
+- [OSV batch API](https://google.github.io/osv.dev/post-v1-querybatch/)
+- [OpenSSF Scorecard](https://github.com/ossf/scorecard)
+- [Syft](https://github.com/anchore/syft)
+- [GUAC ingestion](https://docs.guac.sh/guac/ingesting-sboms/)
+- [GUAC v1.1.0 GraphQL schemas](https://github.com/guacsec/guac/tree/v1.1.0/pkg/assembler/graphql/schema)

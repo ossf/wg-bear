@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "dependency_attestations": 219,
+    "expected_distinct_edges": 139,
+    "expected_package_versions": 80,
+    "expected_positive_osv_matches": 0,
+    "package_versions_returned": 81,
+    "scorecards": 59,
+    "source_associations": 80,
+    "vulnerability_attestations": 0
+  },
+  "note": "Use a fresh backend. Scores attach to repository-level sources; scanned repository commits remain in raw Scorecard responses. No release-to-commit assertion is made.",
+  "verified_at": "2026-12-05T05:13:43.198530Z"
+}

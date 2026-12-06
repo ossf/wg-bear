@@ -31,10 +31,27 @@ def now():
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def write_json(path, value):
+def write_json(path, value, *, sort_keys=True):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps(value, indent=2, sort_keys=sort_keys) + "\n")
+
+
+def sort_analysis_keys(value):
+    if isinstance(value, list):
+        return [sort_analysis_keys(item) for item in value]
+    if isinstance(value, dict):
+        items = {}
+        for k, v in sorted(value.items()):
+            if k == "by_depth" and isinstance(v, dict):
+                items[k] = {
+                    dk: sort_analysis_keys(dv)
+                    for dk, dv in sorted(v.items(), key=lambda pair: int(pair[0]))
+                }
+            else:
+                items[k] = sort_analysis_keys(v)
+        return items
+    return value
 
 
 def read_json(path):
@@ -351,7 +368,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                "dependencies": len(descendants), "direct": sum(node["depth"] == 1 for node in descendants),
                "transitive": sum(node["depth"] > 1 for node in descendants), "low_scoring_dependencies": 0,
                "osv_matched_dependencies": 0, "unknown_scores": 0, "unknown_osv": 0,
-               "syft_unobserved_dependencies": 0}
+               "syft_unobserved_dependencies": 0, "by_depth": {}}
         for node in descendants:
             package = packages[node["purl"]]
             repo = package["mapping"]["repository"]
@@ -359,20 +376,52 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             osv = package["osv"]
             weak = score is not None and score < low
             matched = osv["status"] == "ok" and bool(osv["ids"])
+            syft_unobserved = not package["syft_observed"]
+            unknown_score = score is None
+            unknown_osv = osv["status"] != "ok"
+
+            depth = str(node["depth"])
+            depth_row = row["by_depth"].setdefault(depth, {
+                "dependencies": 0,
+                "low_scoring_dependencies": 0,
+                "osv_matched_dependencies": 0,
+                "unknown_scores": 0,
+                "unknown_osv": 0,
+                "syft_unobserved_dependencies": 0,
+            })
+            depth_row["dependencies"] += 1
+            depth_row["low_scoring_dependencies"] += weak
+            depth_row["osv_matched_dependencies"] += matched
+            depth_row["unknown_scores"] += unknown_score
+            depth_row["unknown_osv"] += unknown_osv
+            depth_row["syft_unobserved_dependencies"] += syft_unobserved
+
             row["low_scoring_dependencies"] += weak
             row["osv_matched_dependencies"] += matched
-            row["unknown_scores"] += score is None
-            row["unknown_osv"] += osv["status"] != "ok"
-            row["syft_unobserved_dependencies"] += not package["syft_observed"]
+            row["unknown_scores"] += unknown_score
+            row["unknown_osv"] += unknown_osv
+            row["syft_unobserved_dependencies"] += syft_unobserved
             if weak or matched:
                 item = weak_shared.setdefault(node["purl"], {"purl": node["purl"], "roots": [], "score": score,
                                                            "osv_ids": osv["ids"]})
                 item["roots"].append(identifier)
+        row["by_depth"] = dict(sorted(row["by_depth"].items(), key=lambda item: int(item[0])))
         projects.append(row)
 
         # Count distinct repositories per root ecosystem, not package versions or repeated graph visits.
         ecosystem = root_package.get("key", {}).get("system", "unknown")
-        repos = {packages[n["purl"]]["mapping"]["repository"] for n in graph["nodes"] if n["purl"] in packages}
+        if max_depth is None:
+            eligible_nodes = graph["nodes"]
+        else:
+            eligible_nodes = [
+                node for node in graph["nodes"]
+                if node["depth"] is not None and node["depth"] <= max_depth
+            ]
+        repos = {
+            packages[node["purl"]]["mapping"]["repository"]
+            for node in eligible_nodes
+            if node["purl"] in packages
+        }
         for repo in repos - {None}:
             if (ecosystem, repo) in check_rows:
                 continue
@@ -414,7 +463,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
               "coverage": {"package_versions": len(packages), "mapping_status": dict(Counter(p["mapping"]["status"] for p in packages.values())),
                            "artifact_status": dict(Counter(p["artifact"]["status"] for p in packages.values())),
                            "syft_observed": sum(p["syft_observed"] for p in packages.values())}}
-    write_json(Path(output) / "analysis.json", result)
+    write_json(Path(output) / "analysis.json", sort_analysis_keys(result), sort_keys=False)
     lines = ["Inherited supply chain risk — integration pilot", "", f"Collected: {data['collected_at']}",
              "Convenience sample; no ecosystem prevalence or maintainer ranking is estimated.",
              "Root and dependency scores are current repository practices, not release-time scores.",

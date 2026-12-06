@@ -194,6 +194,16 @@
   "max_depth": null,
   "projects": [
     {
+      "by_depth": {
+        "1": {
+          "dependencies": 6,
+          "low_scoring_dependencies": 0,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 4
+        }
+      },
       "dependencies": 6,
       "direct": 6,
       "graph_status": "ok",
@@ -207,6 +217,16 @@
       "unknown_scores": 4
     },
     {
+      "by_depth": {
+        "1": {
+          "dependencies": 4,
+          "low_scoring_dependencies": 0,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 0
+        }
+      },
       "dependencies": 4,
       "direct": 4,
       "graph_status": "ok",
@@ -220,6 +240,56 @@
       "unknown_scores": 0
     },
     {
+      "by_depth": {
+        "1": {
+          "dependencies": 28,
+          "low_scoring_dependencies": 6,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 1
+        },
+        "2": {
+          "dependencies": 18,
+          "low_scoring_dependencies": 8,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 2
+        },
+        "3": {
+          "dependencies": 7,
+          "low_scoring_dependencies": 1,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 5
+        },
+        "4": {
+          "dependencies": 2,
+          "low_scoring_dependencies": 1,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 1
+        },
+        "5": {
+          "dependencies": 11,
+          "low_scoring_dependencies": 4,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 7
+        },
+        "6": {
+          "dependencies": 1,
+          "low_scoring_dependencies": 0,
+          "osv_matched_dependencies": 0,
+          "syft_unobserved_dependencies": 0,
+          "unknown_osv": 0,
+          "unknown_scores": 1
+        }
+      },
       "dependencies": 67,
       "direct": 28,
       "graph_status": "ok",

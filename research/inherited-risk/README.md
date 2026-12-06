@@ -120,11 +120,24 @@ verification summary are written beneath the run's `guac/` directory.
 | --- | --- | --- |
 | Which checks show gaps across ecosystems? | `checks_by_root_ecosystem` | Counts assessed repositories, zero scores and scores below ten. Negative/unavailable checks are excluded from the assessed denominator. A non-maximal score is not automatically a failed security control. |
 | Do well-scored roots inherit signals? | Per-root counts and `threshold_sensitivity` | Root thresholds 6/7/8 and dependency thresholds 3/5 are illustrative definitions. Unknown dependency scores and unknown OSV outcomes remain explicit. |
+| How do observed signals vary by depth? | `by_depth` per project | Breaks down `dependencies`, `low_scoring_dependencies`, `osv_matched_dependencies`, `unknown_scores`, `unknown_osv`, and `syft_unobserved_dependencies` by shortest observed dependency depth (`"1"`, `"2"`, ...). |
 | Are weak points shared across roots? | `shared_observed_signals` | Includes only package versions observed beneath at least two sampled roots with a low score or public OSV match. It is not a centrality estimate for an ecosystem. |
 
+### Depth stratification and filtering
+
+- **`by_depth` scope:** Measures observed dependency counts, low Scorecard scores, public OSV matches, unknown Scorecard scores, unknown OSV outcomes, and Syft-unobserved dependencies at each integer depth.
+- **Direct vs. transitive:** Depth `1` represents direct dependencies; depth `2` and beyond represent transitive dependencies.
+- **Root exclusion:** Root packages (depth `0`) are excluded from inherited-risk and `by_depth` dependency metrics.
+- **Shortest observed path:** Dependency depth represents the shortest observed path from the root in the `deps.dev` graph.
+- **`--max-depth` filtering:** Passing `--max-depth 1` restricts `by_depth` and inherited dependency counts to direct dependencies only.
+- **Scorecard check summaries:** `checks_by_root_ecosystem` includes the root (depth `0`) and eligible dependency repositories within `--max-depth` (excluding deeper repositories beyond `--max-depth` when set).
+- **Unknowns remain explicit:** Unknown Scorecard scores and OSV errors/incomplete responses are counted separately and are never treated as clean results.
+
 The check table includes distinct root and dependency repositories, grouped by
-the root's ecosystem. A repository shared by several roots in that ecosystem is
-counted once. It is not a comparison restricted to the three root repositories.
+the root's ecosystem (restricted to the root and eligible dependencies within
+`--max-depth` when specified). A repository shared by several roots in that
+ecosystem is counted once. It is not a comparison restricted to the three root
+repositories.
 
 Scorecard measures current repository practices, not the practices at the
 dependency release's publication date. Its weighted aggregate is not a calibrated

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline regression cases for mistakes that would change research conclusions."""
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -133,6 +134,110 @@ class Analysis(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             result = pilot.analyze_dataset(self.dataset(), tmp, 7, 5)
         self.assertEqual(result["shared_observed_signals"], [])
+
+    def test_depth_stratification_separates_direct_and_transitive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(self.dataset(), tmp, 7, 5)
+        by_depth = result["projects"][0]["by_depth"]
+        self.assertNotIn("0", by_depth)
+        self.assertEqual(by_depth["1"]["dependencies"], 1)
+        self.assertEqual(by_depth["1"]["unknown_scores"], 1)
+        self.assertEqual(by_depth["1"]["unknown_osv"], 1)
+        self.assertEqual(by_depth["1"]["low_scoring_dependencies"], 0)
+        self.assertEqual(by_depth["2"]["dependencies"], 1)
+        self.assertEqual(by_depth["2"]["low_scoring_dependencies"], 1)
+        self.assertEqual(by_depth["2"]["unknown_scores"], 0)
+        self.assertEqual(by_depth["2"]["unknown_osv"], 1)
+
+    def test_depth_stratification_respects_max_depth(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(self.dataset(), tmp, 7, 5, max_depth=1)
+        by_depth = result["projects"][0]["by_depth"]
+        self.assertEqual(list(by_depth.keys()), ["1"])
+        self.assertEqual(by_depth["1"]["dependencies"], 1)
+
+    def test_depth_metrics_match_aggregate_metrics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(self.dataset(), tmp, 7, 5)
+        project = result["projects"][0]
+        by_depth = project["by_depth"]
+        for field in (
+            "dependencies",
+            "low_scoring_dependencies",
+            "osv_matched_dependencies",
+            "unknown_scores",
+            "unknown_osv",
+            "syft_unobserved_dependencies",
+        ):
+            self.assertEqual(
+                sum(item[field] for item in by_depth.values()),
+                project[field],
+            )
+
+    def test_max_depth_filters_scorecard_check_summary(self):
+        data = self.dataset()
+        data["scorecards"]["github.com/test/root"] = {
+            "status": "ok",
+            "data": {
+                "score": 8,
+                "checks": [{"name": "RootCheck", "score": 8}],
+            },
+        }
+        data["scorecards"]["github.com/test/direct"] = {
+            "status": "ok",
+            "data": {
+                "score": 7,
+                "checks": [{"name": "DirectCheck", "score": 7}],
+            },
+        }
+        data["scorecards"]["github.com/test/indirect"] = {
+            "status": "ok",
+            "data": {
+                "score": 0,
+                "checks": [{"name": "IndirectCheck", "score": 0}],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(
+                data, tmp, 7, 5, max_depth=1
+            )
+        checks = result["checks_by_root_ecosystem"]["PYPI"]
+        self.assertIn("RootCheck", checks)
+        self.assertIn("DirectCheck", checks)
+        self.assertNotIn("IndirectCheck", checks)
+
+    def test_depth_keys_are_sorted_numerically_in_serialized_json(self):
+        nodes = [{"versionKey": key("root"), "relation": "SELF"}]
+        for depth in range(1, 11):
+            relation = "DIRECT" if depth == 1 else "INDIRECT"
+            nodes.append({"versionKey": key(f"dep{depth}"), "relation": relation})
+        edges = [{"fromNode": index, "toNode": index + 1} for index in range(10)]
+        graph = pilot.normalize_graph({"nodes": nodes, "edges": edges}, key("root"))
+        packages = {
+            node["purl"]: {
+                "key": node["key"],
+                "mapping": {"repository": None, "status": "unmapped"},
+                "osv": {"status": "ok", "ids": []},
+                "artifact": {"status": "ok"},
+                "syft_observed": True,
+            }
+            for node in graph["nodes"]
+        }
+        data = {
+            "collected_at": "2026-12-06T00:00:00Z",
+            "projects": [graph],
+            "packages": packages,
+            "scorecards": {},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            pilot.analyze_dataset(data, tmp, 7, 5)
+            with open(Path(tmp) / "analysis.json", encoding="utf-8") as file:
+                saved = json.load(file)
+        depths = list(saved["projects"][0]["by_depth"].keys())
+        self.assertEqual(
+            depths,
+            [str(depth) for depth in range(1, 11)],
+        )
 
 
 if __name__ == "__main__":

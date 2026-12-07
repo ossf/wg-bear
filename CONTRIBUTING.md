@@ -27,9 +27,20 @@ We value all contributions, from improving documentation to participating in dis
 
 - Fork the repository.
 - Create a feature branch (`git checkout -b feature/your-feature-name`).
-- Commit changes (`git commit -m 'Add your message here'`).
+- Commit changes and sign off the commit with a Developer Certificate of Origin (DCO) (`git commit -s -m 'Add your message here'`).
 - Push your branch (`git push origin feature/your-feature-name`).
 - Open a Pull Request (PR) with a detailed description.
+
+#### Developer Certificate of Origin (DCO)
+
+Every commit must include a `Signed-off-by` line certifying that you agree to the [Developer Certificate of Origin](https://developercertificate.org/), as required by our [Technical Charter](./CHARTER.md). The `-s` (or `--signoff`) flag adds this line using the name and email in your Git configuration. A DCO check runs on every pull request and will not pass if any commit is missing the sign-off.
+
+If you forgot to sign off, you can fix your commits and update your pull request:
+
+- For the most recent commit: `git commit --amend --no-edit --signoff`
+- For all commits on your branch: `git rebase --signoff main`
+
+Then update your branch with `git push --force-with-lease origin feature/your-feature-name`.
 
 ### 4. Review Process
 

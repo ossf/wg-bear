@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: OpenSSF Slack (#wg-bear)
+    url: https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U
+    about: Ask questions, say hello, or join informal discussions with the BEAR Working Group.
+  - name: BEAR Working Group Mailing List
+    url: https://lists.openssf.org/g/openssf-wg-bear
+    about: Official working group announcements and email discussions.

@@ -33,12 +33,12 @@ We value all contributions, from improving documentation to participating in dis
 
 #### Developer Certificate of Origin (DCO)
 
-Every commit must include a `Signed-off-by` line certifying that you agree to the [Developer Certificate of Origin](https://developercertificate.org/), as required by our [Technical Charter](./CHARTER.md). The `-s` (or `--signoff`) flag adds this line using the name and email in your Git configuration. A DCO check runs on every pull request and will not pass if any commit is missing the sign-off.
+Every commit must include a `Signed-off-by` line certifying that you agree to the [Developer Certificate of Origin](https://developercertificate.org/). Section 6(b) of our [Technical Charter](./CHARTER.md#6-intellectual-property-policy) requires a DCO sign-off for code contributions, and the DCO check that runs on every pull request applies to all commits, including documentation changes. The `-s` (or `--signoff`) flag adds this line using the name and email in your Git configuration. The check will not pass if any commit is missing the sign-off, or if the sign-off email does not match the commit author.
 
 If you forgot to sign off, you can fix your commits and update your pull request:
 
 - For the most recent commit: `git commit --amend --no-edit --signoff`
-- For all commits on your branch: `git rebase --signoff main`
+- For all commits on your branch: `git rebase --signoff main`. This adds your sign-off to every commit being rebased, so use it only if you authored all of them. Commits by other authors need to be signed off by those authors.
 
 Then update your branch with `git push --force-with-lease origin feature/your-feature-name`.
 

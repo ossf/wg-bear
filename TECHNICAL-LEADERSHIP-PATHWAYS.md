@@ -37,6 +37,7 @@ Project leaders can:
 - Consider consistent contributions beyond code, including documentation, testing, security, mentoring, and community coordination.
 - Reach out to contributors who may not normally volunteer for leadership roles.
 - Avoid assuming that one person can represent an entire demographic or community.
+**Example:** Before nominations open, a leadership committee could contact community groups, newcomer channels, and contributor networks that are not regularly represented in leadership discussions. It can ask them to share an open invitation for interested contributors to learn about the role and ask questions.
 
 The goal is to widen access to opportunities while evaluating every candidate on relevant skills, interests, and evidence.
 
@@ -111,6 +112,7 @@ Possible evidence of leadership readiness includes:
 - Ability to communicate and resolve disagreements.
 - Support for other contributors.
 - Commitment to the project's long-term health.
+**Example:** For elected seats, voters should receive the same structured summary for every candidate, using the nomination template. Each summary could include contributions, relevant experience, leadership goals, and community involvement. This gives voters a consistent basis for comparing candidates while protecting confidential information.
 
 Do not use contribution counts, public visibility, or personal familiarity as the only measures of readiness.
 

@@ -30,6 +30,6 @@ Maintainers should work to create clear, open, and transparent communication and
 
 Visit the [OpenSSF BEAR Working Group](https://github.com/ossf/wg-bear) to learn more and get involved.
 
-- **Public Call:** The working group meets every two weeks. Check the [public OpenSSF calendar](https://calendar.google.com/calendar?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ) for the current date and time.
-- **Slack Channel:** Join the conversation in [#wg-bear on OpenSSF Slack](https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U).
+- **Public Call:** The working group meets every two weeks. Check the [public OpenSSF calendar](https://openssf.org/calendar/) for the current date and time.
+- **Slack Channel:** New to OpenSSF Slack? [Sign up for the workspace](https://slack.openssf.org/), then join the conversation in [#wg-bear](https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U).
 - **Community Office Hours:** Watch past sessions on our [YouTube Playlist](https://youtube.com/playlist?list=PLVl2hFL_zAh-5YC3PnIbc14KDEYsgLYBs&si=aTFpeeRCgA4KNjn9).

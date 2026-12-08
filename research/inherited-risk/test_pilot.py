@@ -2,6 +2,7 @@
 """Offline regression cases for mistakes that would change research conclusions."""
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -668,6 +669,74 @@ class ScorecardCasingRecovery(unittest.TestCase):
             self.assertFalse(result["casing_recovery"]["retry_attempted"])
             self.assertEqual(result["casing_recovery"]["original_repository"], expected_orig)
             self.assertIsNone(result["casing_recovery"]["retry_result"])
+
+
+class EncodingAndLineEndings(unittest.TestCase):
+    def fixture_dataset(self, root_name="pkg:pypi/café-α@1.0"):
+        graph = pilot.normalize_graph(graph_data(), key("root"))
+        graph["root"] = root_name
+        packages = {
+            node["purl"]: {
+                "key": node["key"],
+                "mapping": {"repository": None, "status": "unknown"},
+                "metadata": {},
+                "osv": {"status": "ok", "ids": [], "evidence": {}},
+                "artifact": {"status": "ok"},
+                "syft_observed": True,
+            }
+            for node in graph["nodes"]
+        }
+        return {
+            "collected_at": "2026-12-08T00:00:00Z",
+            "projects": [graph],
+            "packages": packages,
+            "scorecards": {},
+        }
+
+    def test_report_and_analysis_use_utf8_and_lf_with_non_ascii(self):
+        data = self.fixture_dataset()
+        with tempfile.TemporaryDirectory() as tmp:
+            pilot.analyze_dataset(data, tmp, 7, 5)
+            report_bytes = (Path(tmp) / "report.txt").read_bytes()
+            analysis_bytes = (Path(tmp) / "analysis.json").read_bytes()
+            parsed = pilot.read_json(Path(tmp) / "analysis.json")
+
+        self.assertNotIn(b"\r", report_bytes)
+        self.assertNotIn(b"\r", analysis_bytes)
+        self.assertTrue(report_bytes.endswith(b"\n"))
+        self.assertTrue(analysis_bytes.endswith(b"\n"))
+        report_text = report_bytes.decode("utf-8")
+        self.assertIn("—", report_text)
+        self.assertIn("pkg:pypi/café-α@1.0", report_text)
+        self.assertEqual(parsed["projects"][0]["root"], "pkg:pypi/café-α@1.0")
+
+    def test_write_json_and_read_json_use_utf8_and_lf(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "written.json"
+            pilot.write_json(out_path, {"note": "café — 日本語", "value": 1})
+            raw = out_path.read_bytes()
+            self.assertNotIn(b"\r", raw)
+            self.assertTrue(raw.endswith(b"\n"))
+            self.assertEqual(pilot.read_json(out_path), {"note": "café — 日本語", "value": 1})
+
+            raw_utf8_path = Path(tmp) / "raw_utf8.json"
+            raw_utf8_path.write_bytes('{"note": "café — 日本語"}\n'.encode("utf-8"))
+            self.assertEqual(pilot.read_json(raw_utf8_path), {"note": "café — 日本語"})
+
+    def test_export_writes_utf8_and_lf_outputs(self):
+        data = self.fixture_dataset()
+        data["note"] = "café — α"
+        with tempfile.TemporaryDirectory() as tmp:
+            src_dir = Path(tmp) / "src"
+            dst_dir = Path(tmp) / "dst"
+            pilot.write_json(src_dir / "dataset.json", data)
+            with patch.object(sys, "argv", ["pilot.py", "export", "--run", str(src_dir), "--output", str(dst_dir)]):
+                pilot.main()
+            for filename in ("dataset.json", "analysis.json", "report.txt"):
+                raw = (dst_dir / filename).read_bytes()
+                self.assertNotIn(b"\r", raw, filename)
+                self.assertTrue(raw.endswith(b"\n"), filename)
+                raw.decode("utf-8")
 
 
 if __name__ == "__main__":

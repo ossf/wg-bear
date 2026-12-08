@@ -34,7 +34,11 @@ def now():
 def write_json(path, value, *, sort_keys=True):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=2, sort_keys=sort_keys) + "\n")
+    path.write_text(
+        json.dumps(value, indent=2, sort_keys=sort_keys) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 def sort_analysis_keys(value):
@@ -55,7 +59,7 @@ def sort_analysis_keys(value):
 
 
 def read_json(path):
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def canonical_name(system, name):
@@ -583,7 +587,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
               "Dependency depth is the shortest path in the observed deps.dev graph; build/dev/platform coverage is not assumed.",
               "The Syft inventory is an independent scan of published distribution metadata, not a complete runtime SBOM.",
               "See analysis.json for check denominators, shared package versions and threshold sensitivity."]
-    (Path(output) / "report.txt").write_text("\n".join(lines) + "\n")
+    (Path(output) / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return result
 
 
@@ -635,7 +639,7 @@ def main():
                 lines.append("  " + json.dumps(name) + ": {\n" + ",\n".join(records) + "\n  }")
             else:
                 lines.append("  " + json.dumps(name) + ": " + json.dumps(value, sort_keys=True))
-        (output / "dataset.json").write_text("{\n" + ",\n".join(lines) + "\n}\n")
+        (output / "dataset.json").write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8", newline="\n")
         analyze_dataset(data, output, 7, 5)
 
 

@@ -157,16 +157,52 @@ vulnerability should follow the repository's [security policy](../../SECURITY.md
 Reporting should identify evidence and opportunities for support, not blame
 maintainers or publish a league table.
 
+## Dependency graph availability and deps.dev retirement
+
+### Announcement timeline
+
+According to the Open Source Insights Team's [December 4, 2026 announcement](https://blog.deps.dev/graph-deprecation/) (tracked in [google/deps.dev#427](https://github.com/google/deps.dev/issues/427)):
+
+- **From December 14, 2026:** `deps.dev` stops generating new resolved dependency graphs (and graph-derived dependent counts) for newly published package versions across **npm, Cargo, Maven, and PyPI** (`GetDependencies` and `v3alpha` `GetDependents`).
+- **Until May 20, 2027:** Previously generated resolved dependency graphs remain accessible via the `deps.dev` API (`v3` and `v3alpha`) and web UI.
+- **BigQuery historical retention:** After May 20, 2027, tables in `bigquery-public-data.deps_dev_v1` (`DependencyGraphEdges`, `DependencyGraphEdgesLatest`, `Dependencies`, `Dependents`, and `DependentsLatest`) stop receiving new resolved graphs, while historical graph data remains available in the BigQuery dataset indefinitely.
+- **Direct dependency requirements remain supported:** `GetRequirements` (unresolved manifest requirements) continues to be served via both the `v3` API and BigQuery across **Cargo, Go, Maven, npm, NuGet, PyPI, and RubyGems**.
+
+### Impact on this pilot: current functionality vs. known limitations
+
+- **Current implemented functionality:**
+  - `pilot.py collect` retrieves versioned dependency graphs exclusively from the `deps.dev` `GetDependencies` (`:dependencies`) endpoint.
+  - `pilot.py analyze` (including `by_depth` depth-stratified metrics) runs offline against saved `dataset.json` snapshots and preserves `graph_status` (`ok`, `partial`, `not_found`, `error`, `invalid`) and `dependency_data_status` (`complete`, `partial`, `unavailable`).
+  - When a graph is unavailable or its response contains no usable graph nodes (`not_found`, `error`, `invalid`, or an unusable empty response), dependency-derived metrics are recorded as `null` (`unknown` in `report.txt`). A successfully retrieved root-only graph remains a valid empty dependency graph, with dependency counts of zero. Coverage and threshold sensitivity report unavailable roots explicitly. An unavailable graph is never treated as zero dependencies or zero security risk.
+  - Previously collected snapshots (such as `example/dataset.json`, collected `2026-12-05T05:05:25.447969Z`) remain replayable offline, provided their collection timestamp and source availability are documented alongside the results.
+- **Known methodological limitations:**
+  - Newly published package versions on or after December 14, 2026 may return no resolved graph from `deps.dev`, and existing API-served graphs expire on May 20, 2027.
+  - Even when present, a precomputed `deps.dev` graph reflects a single generic resolution rather than the exact tree installed in any specific environment. Dependency resolution varies with operating system, architecture, package-manager version, registry state at install time, and other co-installed dependencies.
+  - Consequently, conclusions from this pilot describe observed signals within the recorded `deps.dev` graph snapshot rather than every possible real-world installation.
+
+### Future research and implementation possibilities (not implemented)
+
+The pilot currently relies solely on `deps.dev` `GetDependencies` for graph construction; none of the alternative graph sources below are implemented in this repository today:
+
+- Consuming application lockfiles.
+- Importing SBOMs generated from real build or install environments by tools such as Syft.
+- Using build records or environment-specific dependency resolution.
+- Investigating `deps.dev` `GetRequirements` paired with native package-manager resolvers.
+- Investigating historical `deps.dev` BigQuery graph tables (`bigquery-public-data.deps_dev_v1`) for retrospective snapshots.
+
 ## Validation and remaining research work
 
-The offline tests cover identity normalization, conflicting mappings, cycles,
-shortest paths, invalid edges, mismatched releases, missing scores, OSV errors and
-pagination, conditional denominators, and root versus inherited advisory counts.
-The initial validation passed 22 offline tests. The live study run matched all
-80 package versions in Syft and verified all 139 collected dependency edges,
-80 repository associations and 59 available Scorecards in a fresh GUAC backend.
-The extra file node and its containment edges represent the study SBOM itself.
-See `example/guac-verification.json` for the graph counts.
+The offline regression suite currently contains 46 tests covering identity
+normalization, conflicting mappings, cycles, shortest paths, invalid edges,
+mismatched releases, missing scores, OSV errors and pagination, conditional
+denominators, root versus inherited advisory counts, graph availability,
+casing recovery, and cross-platform report encoding.
+
+The initial pilot validation passed 22 offline tests, and its live study run
+matched all 80 package versions in Syft and verified all 139 collected
+dependency edges, 80 repository associations and 59 available Scorecards in a
+fresh GUAC backend. The extra file node and its containment edges represent the
+study SBOM itself. See `example/guac-verification.json` for the graph counts.
 
 `validation-sample.json` deliberately selects an old Requests release as a
 positive advisory control. It is separate from the study sample and must not be
@@ -193,6 +229,8 @@ limits rather than claiming those outcomes complete.
 ## References
 
 - [deps.dev API](https://docs.deps.dev/api/v3/)
+- [deps.dev graph deprecation announcement (December 4, 2026)](https://blog.deps.dev/graph-deprecation/)
+- [deps.dev graph deprecation tracking issue (google/deps.dev#427)](https://github.com/google/deps.dev/issues/427)
 - [OSV batch API](https://google.github.io/osv.dev/post-v1-querybatch/)
 - [OpenSSF Scorecard](https://github.com/ossf/scorecard)
 - [Syft](https://github.com/anchore/syft)

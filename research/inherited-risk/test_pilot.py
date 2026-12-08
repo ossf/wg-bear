@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline regression cases for mistakes that would change research conclusions."""
+import hashlib
+import io
 import json
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -259,6 +262,7 @@ class Analysis(unittest.TestCase):
             "unknown_scores",
             "unknown_osv",
             "syft_unobserved_dependencies",
+            "syft_not_evaluated_dependencies",
         ):
             self.assertEqual(
                 sum(item[field] for item in by_depth.values()),
@@ -380,6 +384,7 @@ class Analysis(unittest.TestCase):
             "unknown_scores",
             "unknown_osv",
             "syft_unobserved_dependencies",
+            "syft_not_evaluated_dependencies",
             "by_depth",
         ):
             self.assertIsNone(missing_row[field])
@@ -435,6 +440,142 @@ class Analysis(unittest.TestCase):
         self.assertIsNone(row["unknown_scores"])
         self.assertEqual(result["coverage"]["unavailable_dependency_graphs"], 1)
         self.assertTrue(all(item["eligible_roots"] == 0 for item in result["threshold_sensitivity"]))
+
+    def test_unavailable_artifact_is_not_counted_as_syft_unobserved(self):
+        data = self.dataset()
+        direct = data["projects"][0]["nodes"][1]["purl"]
+        data["packages"][direct]["artifact"] = {"status": "unavailable"}
+        data["packages"][direct]["syft_observed"] = None
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(data, tmp, 7, 5)
+        project = result["projects"][0]
+        depth = project["by_depth"]["1"]
+        self.assertEqual(project["syft_unobserved_dependencies"], 0)
+        self.assertEqual(project["syft_not_evaluated_dependencies"], 1)
+        self.assertEqual(depth["syft_unobserved_dependencies"], 0)
+        self.assertEqual(depth["syft_not_evaluated_dependencies"], 1)
+        self.assertEqual(result["coverage"]["syft_observed"], 2)
+        self.assertEqual(result["coverage"]["syft_unobserved"], 0)
+        self.assertEqual(result["coverage"]["syft_not_evaluated"], 1)
+
+    def test_legacy_false_for_unavailable_artifact_is_treated_as_unknown(self):
+        package = {
+            "artifact": {"status": "error"},
+            "syft_observed": False,
+        }
+        self.assertIsNone(pilot.syft_observation(package))
+
+    def test_syft_observation_distinguishes_all_three_states(self):
+        self.assertIs(
+            pilot.syft_observation({
+                "artifact": {"status": "ok"},
+                "syft_observed": True,
+            }),
+            True,
+        )
+        self.assertIs(
+            pilot.syft_observation({
+                "artifact": {"status": "ok"},
+                "syft_observed": False,
+            }),
+            False,
+        )
+        self.assertIsNone(
+            pilot.syft_observation({
+                "artifact": {"status": "unavailable"},
+                "syft_observed": None,
+            })
+        )
+
+
+class NpmArchiveRoots(unittest.TestCase):
+    def make_archive(self, entries):
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+            for name, content in entries:
+                info = tarfile.TarInfo(name)
+                if content is None:
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = "/etc/passwd"
+                    archive.addfile(info)
+                else:
+                    info.size = len(content)
+                    archive.addfile(info, io.BytesIO(content))
+        return buffer.getvalue()
+
+    def run_artifact_metadata(self, tmp, archive_blob, name="@types/node"):
+        tarball_url = "https://registry.npmjs.org/test-package/-/test-package-1.0.0.tgz"
+        registry = {
+            "status": "ok",
+            "data": {
+                "dist": {
+                    "tarball": tarball_url,
+                    "shasum": hashlib.sha1(archive_blob).hexdigest(),
+                },
+                "version": "1.0.0",
+            },
+        }
+
+        class FakeHTTP:
+            def json(self, url):
+                return registry
+
+            def fetch(self, url):
+                return archive_blob, {"error": None, "url": url}
+
+        return pilot.artifact_metadata(
+            FakeHTTP(),
+            key(name, "1.0.0", "NPM"),
+            Path(tmp) / "metadata",
+        )
+
+    def test_accepts_standard_package_root(self):
+        blob = self.make_archive([("package/package.json", b'{"name":"pkg","version":"1.0.0"}')])
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.run_artifact_metadata(tmp, blob, name="pkg")
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(
+                (Path(tmp) / "metadata" / "node_modules" / "package" / "package.json").read_bytes(),
+                b'{"name":"pkg","version":"1.0.0"}',
+            )
+
+    def test_accepts_package_specific_root_such_as_node(self):
+        blob = self.make_archive([("node/package.json", b'{"name":"@types/node","version":"1.0.0"}')])
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self.run_artifact_metadata(tmp, blob, name="@types/node")
+            self.assertEqual(result["status"], "ok")
+            self.assertEqual(
+                (Path(tmp) / "metadata" / "node_modules" / "package" / "package.json").read_bytes(),
+                b'{"name":"@types/node","version":"1.0.0"}',
+            )
+
+    def test_rejects_multiple_top_level_roots(self):
+        blob = self.make_archive([
+            ("package/package.json", b'{"name":"pkg","version":"1.0.0"}'),
+            ("extra/README.md", b"hi"),
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "single npm archive root"):
+                self.run_artifact_metadata(tmp, blob)
+
+    def test_rejects_missing_or_multiple_manifests(self):
+        missing_blob = self.make_archive([("package/index.js", b"console.log(1)")])
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "single npm archive root"):
+                self.run_artifact_metadata(tmp, missing_blob)
+
+    def test_rejects_unsafe_member_paths(self):
+        for unsafe_name in ("../evil/package.json", "/abs/package.json", "pkg\\package.json", "./package/package.json"):
+            blob = self.make_archive([(unsafe_name, b'{"name":"pkg"}')])
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaisesRegex(ValueError, "Unsafe npm archive member path"):
+                    self.run_artifact_metadata(tmp, blob)
+
+    def test_rejects_non_regular_file_manifest(self):
+        blob = self.make_archive([("package/package.json", None)])
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "Expected bounded npm package.json"):
+                self.run_artifact_metadata(tmp, blob)
 
 
 class MockHTTP:

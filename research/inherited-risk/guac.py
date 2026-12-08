@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 from urllib.request import Request, urlopen
 
-from pilot import VERSION, canonical_name, now, read_json, scorecard_value, write_json
+from pilot import VERSION, canonical_name, now, read_json, scorecard_value, syft_observation, write_json
 
 
 def joined_sbom(dataset, syft):
@@ -23,10 +23,25 @@ def joined_sbom(dataset, syft):
     for identifier, package in sorted(dataset["packages"].items()):
         registry_id = package["artifact"].get("registry_purl", identifier)
         original = inventory.get(registry_id)
-        component = {"type": "library", "name": package["key"]["name"], "version": package["key"]["version"],
-                     "purl": identifier, "bom-ref": identifier,
-                     "properties": [{"name": "bear:syft-observed", "value": str(package["syft_observed"]).lower()},
-                                    {"name": "bear:dependency-evidence", "value": "deps.dev resolved dependency graph"}]}
+        properties = []
+        observation = syft_observation(package)
+        if observation is not None:
+            properties.append({
+                "name": "bear:syft-observed",
+                "value": str(observation).lower(),
+            })
+        properties.append({
+            "name": "bear:dependency-evidence",
+            "value": "deps.dev resolved dependency graph",
+        })
+        component = {
+            "type": "library",
+            "name": package["key"]["name"],
+            "version": package["key"]["version"],
+            "purl": identifier,
+            "bom-ref": identifier,
+            "properties": properties,
+        }
         if original:
             if "hashes" in original:
                 component["hashes"] = copy.deepcopy(original["hashes"])

@@ -205,6 +205,14 @@ def scorecard_value(response):
     return value
 
 
+def syft_observation(package):
+    """Return True/False only when an artifact was available for Syft to scan."""
+    if package.get("artifact", {}).get("status") != "ok":
+        return None
+    observed = package.get("syft_observed")
+    return observed if type(observed) is bool else None
+
+
 def project_url(repo):
     return f"https://api.deps.dev/v3/projects/{quote(repo, safe='')}"
 
@@ -343,13 +351,33 @@ def artifact_metadata(http, key, destination):
             target.write_bytes(archive.read(found[0]))
     else:
         with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as archive:
-            member = archive.getmember("package/package.json")
-            if not member.isfile() or member.size > 4 * 1024 * 1024:
+            members = archive.getmembers()
+            top_levels = set()
+            manifests = []
+            for member in members:
+                name = member.name
+                # Tar paths must be safe, relative POSIX paths.
+                if not isinstance(name, str) or not name or "\\" in name or name.startswith("/"):
+                    raise ValueError("Unsafe npm archive member path")
+                normalized = name[:-1] if name.endswith("/") else name
+                parts = normalized.split("/")
+                if not normalized or any(part in ("", ".", "..") for part in parts):
+                    raise ValueError("Unsafe npm archive member path")
+                top_levels.add(parts[0])
+                if len(parts) == 2 and parts[1] == "package.json":
+                    manifests.append(member)
+            if len(top_levels) != 1 or len(manifests) != 1:
+                raise ValueError("Expected one package.json under a single npm archive root")
+            member = manifests[0]
+            if not member.isfile() or member.size < 0 or member.size > 4 * 1024 * 1024:
                 raise ValueError("Expected bounded npm package.json")
             target = destination / "node_modules" / "package" / "package.json"
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.extractfile(member) as source:
-                target.write_bytes(source.read())
+                content = source.read(member.size + 1)
+            if len(content) != member.size:
+                raise ValueError("Unexpected npm package.json size")
+            target.write_bytes(content)
     declared_version = registry["data"]["info"]["version"] if system == "PYPI" else registry["data"]["version"]
     return {"status": "ok", "url": url, "archive_sha256": digest(blob),
             "registry_digest": wanted, "registry_version": declared_version,
@@ -426,9 +454,13 @@ def collect(args):
     inventory = read_json(root / "syft.json")
     observed = {artifact.get("purl", "").split("?", 1)[0] for artifact in inventory.get("artifacts", [])}
     for identifier, package in packages.items():
-        # Registry version aliases (e.g. idna 3.20.0 -> 3.20) are supported by the
-        # saved registry response, not by stripping version suffixes heuristically.
-        package["syft_observed"] = package["artifact"].get("registry_purl", identifier) in observed
+        # Registry version aliases are supported by the saved registry response.
+        # An unavailable artifact was never evaluated by Syft.
+        if package["artifact"]["status"] == "ok":
+            registry_purl = package["artifact"].get("registry_purl", identifier)
+            package["syft_observed"] = registry_purl in observed
+        else:
+            package["syft_observed"] = None
     dataset = {"schema_version": 1, "collector_version": VERSION, "collected_at": now(),
                "sample": sample, "projects": projects, "packages": packages, "scorecards": scorecards,
                "syft_version": json.loads(version), "syft_scope": "distribution metadata; dependencies from deps.dev, not inferred from a flat SBOM"}
@@ -455,7 +487,8 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                    "dependencies": None, "direct": None, "transitive": None,
                    "low_scoring_dependencies": None, "osv_matched_dependencies": None,
                    "unknown_scores": None, "unknown_osv": None,
-                   "syft_unobserved_dependencies": None, "by_depth": None}
+                   "syft_unobserved_dependencies": None,
+                   "syft_not_evaluated_dependencies": None, "by_depth": None}
             projects.append(row)
             continue
 
@@ -467,7 +500,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                "dependencies": len(descendants), "direct": sum(node["depth"] == 1 for node in descendants),
                "transitive": sum(node["depth"] > 1 for node in descendants), "low_scoring_dependencies": 0,
                "osv_matched_dependencies": 0, "unknown_scores": 0, "unknown_osv": 0,
-               "syft_unobserved_dependencies": 0, "by_depth": {}}
+               "syft_unobserved_dependencies": 0, "syft_not_evaluated_dependencies": 0, "by_depth": {}}
         for node in descendants:
             package = packages[node["purl"]]
             repo = package["mapping"]["repository"]
@@ -475,7 +508,9 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             osv = package["osv"]
             weak = score is not None and score < low
             matched = osv["status"] == "ok" and bool(osv["ids"])
-            syft_unobserved = not package["syft_observed"]
+            observation = syft_observation(package)
+            syft_unobserved = observation is False
+            syft_not_evaluated = observation is None
             unknown_score = score is None
             unknown_osv = osv["status"] != "ok"
 
@@ -487,6 +522,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                 "unknown_scores": 0,
                 "unknown_osv": 0,
                 "syft_unobserved_dependencies": 0,
+                "syft_not_evaluated_dependencies": 0,
             })
             depth_row["dependencies"] += 1
             depth_row["low_scoring_dependencies"] += weak
@@ -494,12 +530,14 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             depth_row["unknown_scores"] += unknown_score
             depth_row["unknown_osv"] += unknown_osv
             depth_row["syft_unobserved_dependencies"] += syft_unobserved
+            depth_row["syft_not_evaluated_dependencies"] += syft_not_evaluated
 
             row["low_scoring_dependencies"] += weak
             row["osv_matched_dependencies"] += matched
             row["unknown_scores"] += unknown_score
             row["unknown_osv"] += unknown_osv
             row["syft_unobserved_dependencies"] += syft_unobserved
+            row["syft_not_evaluated_dependencies"] += syft_not_evaluated
             if weak or matched:
                 item = weak_shared.setdefault(node["purl"], {"purl": node["purl"], "roots": [], "score": score,
                                                            "osv_ids": osv["ids"]})
@@ -567,7 +605,9 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                            "unavailable_dependency_graphs": unavailable_roots,
                            "package_versions": len(packages), "mapping_status": dict(Counter(p["mapping"]["status"] for p in packages.values())),
                            "artifact_status": dict(Counter(p["artifact"]["status"] for p in packages.values())),
-                           "syft_observed": sum(p["syft_observed"] for p in packages.values())}}
+                           "syft_observed": sum(syft_observation(p) is True for p in packages.values()),
+                           "syft_unobserved": sum(syft_observation(p) is False for p in packages.values()),
+                           "syft_not_evaluated": sum(syft_observation(p) is None for p in packages.values())}}
     write_json(Path(output) / "analysis.json", sort_analysis_keys(result), sort_keys=False)
     lines = ["Inherited supply chain risk — integration pilot", "", f"Collected: {data['collected_at']}",
              "Convenience sample; no ecosystem prevalence or maintainer ranking is estimated.",

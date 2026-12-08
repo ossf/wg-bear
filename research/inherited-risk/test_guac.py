@@ -22,11 +22,36 @@ class JoinedSBOM(unittest.TestCase):
         self.assertEqual(properties["bear:syft-purl"], "pkg:pypi/idna@3.20")
         self.assertEqual(native, original)
 
-    def test_graph_only_package_is_not_labelled_syft_observed(self):
+    def test_unavailable_artifact_does_not_claim_syft_observation(self):
         identifier = "pkg:npm/example@1"
-        data = {"collected_at": "2026-12-05T00:00:00Z", "projects": [{"edges": []}],
-                "packages": {identifier: {"key": {"name": "example", "version": "1"},
-                    "artifact": {"status": "unavailable"}, "syft_observed": False}}}
+        data = {
+            "collected_at": "2026-12-05T00:00:00Z",
+            "projects": [{"edges": []}],
+            "packages": {
+                identifier: {
+                    "key": {"name": "example", "version": "1"},
+                    "artifact": {"status": "unavailable"},
+                    "syft_observed": None,
+                }
+            },
+        }
+        component = guac.joined_sbom(data, {"components": []})["components"][0]
+        property_names = {p["name"] for p in component["properties"]}
+        self.assertNotIn("bear:syft-observed", property_names)
+
+    def test_available_unobserved_artifact_is_labelled_syft_observed_false(self):
+        identifier = "pkg:npm/example@1"
+        data = {
+            "collected_at": "2026-12-05T00:00:00Z",
+            "projects": [{"edges": []}],
+            "packages": {
+                identifier: {
+                    "key": {"name": "example", "version": "1"},
+                    "artifact": {"status": "ok"},
+                    "syft_observed": False,
+                }
+            },
+        }
         component = guac.joined_sbom(data, {"components": []})["components"][0]
         self.assertIn({"name": "bear:syft-observed", "value": "false"}, component["properties"])
 

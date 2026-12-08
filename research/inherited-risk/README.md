@@ -192,7 +192,7 @@ The pilot currently relies solely on `deps.dev` `GetDependencies` for graph cons
 
 ## Validation and remaining research work
 
-The offline regression suite currently contains 46 tests covering identity
+The offline regression suite currently contains 56 tests covering identity
 normalization, conflicting mappings, cycles, shortest paths, invalid edges,
 mismatched releases, missing scores, OSV errors and pagination, conditional
 denominators, root versus inherited advisory counts, graph availability,

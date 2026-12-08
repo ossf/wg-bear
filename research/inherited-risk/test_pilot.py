@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import pilot
 
@@ -26,6 +27,94 @@ class Identities(unittest.TestCase):
 
     def test_scoped_npm_and_version_encoding(self):
         self.assertEqual(pilot.purl(key("@scope/package", "1.0+build", "NPM")), "pkg:npm/%40scope/package@1.0%2Bbuild")
+
+    def test_dependency_url_preserves_capitalized_npm_name(self):
+        npm_key = key("JSONStream", "1.3.5", "NPM")
+        self.assertEqual(
+            pilot.dependency_url(npm_key),
+            "https://api.deps.dev/v3/systems/NPM/packages/JSONStream/versions/1.3.5",
+        )
+        self.assertEqual(pilot.canonical_name("NPM", "JSONStream"), "jsonstream")
+        self.assertEqual(pilot.purl(npm_key), "pkg:npm/jsonstream@1.3.5")
+
+    def test_dependency_url_handles_lowercase_npm_name(self):
+        npm_key = key("express", "5.3.0", "NPM")
+        self.assertEqual(
+            pilot.dependency_url(npm_key),
+            "https://api.deps.dev/v3/systems/NPM/packages/express/versions/5.3.0",
+        )
+        self.assertEqual(pilot.purl(npm_key), "pkg:npm/express@5.3.0")
+
+    def test_dependency_url_preserves_scoped_npm_casing_and_url_encoding(self):
+        npm_key = key("@Scope/Package-Name", "1.0+build", "NPM")
+        self.assertEqual(
+            pilot.dependency_url(npm_key),
+            "https://api.deps.dev/v3/systems/NPM/packages/%40Scope%2FPackage-Name/versions/1.0%2Bbuild",
+        )
+        self.assertEqual(pilot.purl(npm_key), "pkg:npm/%40scope/package-name@1.0%2Bbuild")
+
+    def test_dependency_url_preserves_non_npm_canonicalization(self):
+        pypi_key = key("Some_Pkg.Name", "3.20.0", "PYPI")
+        self.assertEqual(
+            pilot.dependency_url(pypi_key),
+            "https://api.deps.dev/v3/systems/PYPI/packages/some-pkg-name/versions/3.20.0",
+        )
+        self.assertEqual(pilot.canonical_name("OTHER", "MixedCase"), "mixedcase")
+        self.assertEqual(
+            pilot.dependency_url(key("MixedCase", "1.0", "OTHER")),
+            "https://api.deps.dev/v3/systems/OTHER/packages/mixedcase/versions/1.0",
+        )
+
+    def test_collect_uses_original_npm_casing_for_deps_dev_urls(self):
+        npm_key = key("JSONStream", "1.3.5", "NPM")
+        deps_url = "https://api.deps.dev/v3/systems/NPM/packages/JSONStream/versions/1.3.5:dependencies"
+        meta_url = "https://api.deps.dev/v3/systems/NPM/packages/JSONStream/versions/1.3.5"
+        lower_deps_url = "https://api.deps.dev/v3/systems/NPM/packages/jsonstream/versions/1.3.5:dependencies"
+        osv_url = "https://api.osv.dev/v1/querybatch"
+        sc_url = pilot.scorecard_url("github.com/dominictarr/jsonstream")
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-08T00:00:00Z", "sha256": "abc"}
+        responses = {
+            lower_deps_url: {"status": "not_found", "evidence": {**ev, "url": lower_deps_url, "http_status": 404, "error": "HTTP 404"}, "data": None},
+            deps_url: {
+                "status": "ok",
+                "evidence": {**ev, "url": deps_url},
+                "data": {"nodes": [{"versionKey": npm_key, "relation": "SELF"}], "edges": []},
+            },
+            meta_url: {
+                "status": "ok",
+                "evidence": {**ev, "url": meta_url},
+                "data": {"relatedProjects": [{"projectKey": {"id": "github.com/dominictarr/JSONStream"}, "relationType": "SOURCE_REPO"}]},
+            },
+            sc_url: {"status": "ok", "evidence": {**ev, "url": sc_url}, "data": {"score": 4.2, "checks": []}},
+            osv_url: {"status": "ok", "evidence": {**ev, "url": osv_url}, "data": {"results": [{}]}},
+        }
+        mock_http = MockHTTP(responses)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({"projects": [npm_key]}))
+            out_dir = tmp_path / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(json.dumps({"artifacts": [{"purl": "pkg:npm/jsonstream@1.3.5"}]}))
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}))
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "ok", "registry_purl": "pkg:npm/jsonstream@1.3.5"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            saved = pilot.read_json(out_dir / "dataset.json")
+
+        self.assertIn(deps_url, mock_http.calls)
+        self.assertIn(meta_url, mock_http.calls)
+        self.assertNotIn(lower_deps_url, mock_http.calls)
+        self.assertEqual(saved["projects"][0]["status"], "ok")
+        self.assertIn("pkg:npm/jsonstream@1.3.5", saved["packages"])
+        self.assertEqual(saved["packages"]["pkg:npm/jsonstream@1.3.5"]["key"]["name"], "JSONStream")
 
     def test_conflicting_repository_metadata_stays_ambiguous(self):
         response = {"status": "ok", "data": {"relatedProjects": [

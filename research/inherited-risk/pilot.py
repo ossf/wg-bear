@@ -134,8 +134,9 @@ class HTTP:
 
 
 def dependency_url(key):
+    package_name = key["name"] if key["system"] == "NPM" else canonical_name(key["system"], key["name"])
     return (f"https://api.deps.dev/v3/systems/{key['system']}/packages/"
-            f"{quote(canonical_name(key['system'], key['name']), safe='')}/versions/"
+            f"{quote(package_name, safe='')}/versions/"
             f"{quote(key['version'], safe='')}")
 
 

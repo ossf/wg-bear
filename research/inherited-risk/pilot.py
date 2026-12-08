@@ -200,6 +200,86 @@ def scorecard_value(response):
     return value
 
 
+def project_url(repo):
+    return f"https://api.deps.dev/v3/projects/{quote(repo, safe='')}"
+
+
+def scorecard_url(repo):
+    return "https://api.securityscorecards.dev/projects/" + repo
+
+
+def original_repository_name(project_response):
+    if project_response.get("status") != "ok" or not isinstance(project_response.get("data"), dict):
+        return None
+    scorecard = project_response["data"].get("scorecard")
+    if not isinstance(scorecard, dict):
+        return None
+    repository = scorecard.get("repository")
+    if not isinstance(repository, dict):
+        return None
+    name = repository.get("name")
+    if not isinstance(name, str):
+        return None
+    cleaned = name.removeprefix("https://").rstrip("/").removesuffix(".git")
+    if not re.fullmatch(r"github\.com/[^/\s?#]+/[^/\s?#]+", cleaned):
+        return None
+    return cleaned
+
+
+def fetch_scorecard(http, repo):
+    """Look up Scorecard by lowercase repo; recover original GitHub casing via deps.dev GetProject on 404."""
+    initial = http.json(scorecard_url(repo))
+    initial_result = {
+        "status": initial["status"],
+        "score": scorecard_value(initial),
+        "evidence": initial["evidence"],
+    }
+    if initial["status"] != "not_found":
+        return {
+            **initial,
+            "casing_recovery": {
+                "attempted": False,
+                "retry_attempted": False,
+                "initial_result": initial_result,
+                "get_project_status": None,
+                "get_project_evidence": None,
+                "original_repository": None,
+                "retry_result": None,
+            },
+        }
+
+    project_response = http.json(project_url(repo))
+    original_repo = original_repository_name(project_response)
+    should_retry = (
+        original_repo is not None
+        and original_repo.lower() == repo.lower()
+        and original_repo != repo
+    )
+    retry = http.json(scorecard_url(original_repo)) if should_retry else None
+    retry_result = (
+        {
+            "status": retry["status"],
+            "score": scorecard_value(retry),
+            "evidence": retry["evidence"],
+        }
+        if retry is not None
+        else None
+    )
+    effective = retry if retry is not None and retry["status"] == "ok" else initial
+    return {
+        **effective,
+        "casing_recovery": {
+            "attempted": True,
+            "retry_attempted": retry is not None,
+            "initial_result": initial_result,
+            "get_project_status": project_response["status"],
+            "get_project_evidence": project_response["evidence"],
+            "original_repository": original_repo,
+            "retry_result": retry_result,
+        },
+    }
+
+
 def valid_osv_results(response, expected):
     if response["status"] != "ok" or not isinstance(response["data"], dict):
         return None
@@ -307,7 +387,7 @@ def collect(args):
     repositories = sorted({p["mapping"]["repository"] for p in packages.values() if p["mapping"]["repository"]})
     scorecards = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        responses = pool.map(lambda repo: http.json("https://api.securityscorecards.dev/projects/" + repo), repositories)
+        responses = pool.map(lambda repo: fetch_scorecard(http, repo), repositories)
         for repo, response in zip(repositories, responses):
             scorecards[repo] = response
     identifiers = sorted(packages)

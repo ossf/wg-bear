@@ -25,7 +25,12 @@ cannot establish how common inherited risk is across either ecosystem.
    version aliases, such as a registry answering `3.20.0` with version `3.20`.
 5. Retrieve available OpenSSF Scorecard results and query OSV for exact versioned
    package URLs. Preserve the request, response bytes, timestamps and SHA-256
-   digests. A run reuses its saved responses; a new collection uses a new directory.
+   digests. When an initial lowercase GitHub Scorecard lookup returns HTTP 404,
+   query `deps.dev` `GetProject` for `scorecard.repository.name` and, if the
+   original casing differs, retry the Scorecard API once using that casing while
+   preserving both lookup outcomes as evidence (never substituting the older
+   embedded `GetProject` score). A run reuses its saved responses; a new
+   collection uses a new directory.
 6. Analyse check scores, inherited signals, shared package versions, threshold
    sensitivity and optional dependency-depth limits.
 7. Ingest a labelled, derived CycloneDX view into GUAC. Link the same snapshot's

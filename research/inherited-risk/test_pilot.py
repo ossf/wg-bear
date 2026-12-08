@@ -347,5 +347,239 @@ class Analysis(unittest.TestCase):
         self.assertTrue(all(item["eligible_roots"] == 0 for item in result["threshold_sensitivity"]))
 
 
+class MockHTTP:
+    def __init__(self, responses):
+        self.responses = responses
+        self.calls = []
+
+    def json(self, url, payload=None):
+        self.calls.append(url)
+        return self.responses[url]
+
+
+class ScorecardCasingRecovery(unittest.TestCase):
+    def evidence(self, url, http_status):
+        return {"url": url, "http_status": http_status, "error": None if http_status == 200 else f"HTTP {http_status}",
+                "collected_at": "2026-12-08T00:00:00Z", "sha256": "abc"}
+
+    def ok_scorecard(self, url, score=2.1, checks=None):
+        return {"status": "ok", "evidence": self.evidence(url, 200),
+                "data": {"score": score, "checks": checks or [{"name": "Maintained", "score": 0}]}}
+
+    def not_found(self, url):
+        return {"status": "not_found", "evidence": self.evidence(url, 404), "data": None}
+
+    def test_lowercase_lookup_succeeds_without_recovery(self):
+        repo = "github.com/expressjs/express"
+        sc_url = pilot.scorecard_url(repo)
+        http = MockHTTP({sc_url: self.ok_scorecard(sc_url, score=8.9)})
+        result = pilot.fetch_scorecard(http, repo)
+
+        self.assertEqual(http.calls, [sc_url])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(pilot.scorecard_value(result), 8.9)
+        self.assertFalse(result["casing_recovery"]["attempted"])
+        self.assertFalse(result["casing_recovery"]["retry_attempted"])
+        self.assertIsNone(result["casing_recovery"]["get_project_status"])
+        self.assertIsNone(result["casing_recovery"]["original_repository"])
+        self.assertIsNone(result["casing_recovery"]["retry_result"])
+
+    def test_lowercase_404_recovers_with_original_casing_and_ignores_get_project_score(self):
+        repo = "github.com/chalker/safer-buffer"
+        original_repo = "github.com/ChALkeR/safer-buffer"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        sc_orig = pilot.scorecard_url(original_repo)
+        http = MockHTTP({
+            sc_lower: self.not_found(sc_lower),
+            gp_url: {
+                "status": "ok",
+                "evidence": self.evidence(gp_url, 200),
+                "data": {
+                    "projectKey": {"id": repo},
+                    "scorecard": {
+                        "date": "2024-01-01T00:00:00Z",
+                        "repository": {"name": original_repo},
+                        "overallScore": 9.9,
+                    },
+                },
+            },
+            sc_orig: self.ok_scorecard(sc_orig, score=2.1),
+        })
+
+        result = pilot.fetch_scorecard(http, repo)
+        self.assertEqual(http.calls, [sc_lower, gp_url, sc_orig])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(pilot.scorecard_value(result), 2.1)
+        self.assertEqual(result["evidence"]["url"], sc_orig)
+        recovery = result["casing_recovery"]
+        self.assertTrue(recovery["attempted"])
+        self.assertTrue(recovery["retry_attempted"])
+        self.assertEqual(recovery["initial_result"]["status"], "not_found")
+        self.assertIsNone(recovery["initial_result"]["score"])
+        self.assertEqual(recovery["get_project_status"], "ok")
+        self.assertEqual(recovery["original_repository"], original_repo)
+        self.assertEqual(recovery["retry_result"]["status"], "ok")
+        self.assertEqual(recovery["retry_result"]["score"], 2.1)
+
+        # Verify analyze_dataset picks up recovered score from the lowercase key.
+        graph = pilot.normalize_graph(graph_data(), key("root"))
+        packages = {}
+        for node in graph["nodes"]:
+            node_repo = repo if node["key"]["name"] == "direct" else "github.com/test/" + node["key"]["name"]
+            packages[node["purl"]] = {
+                "key": node["key"],
+                "mapping": {"repository": node_repo, "status": "mapped"},
+                "osv": {"status": "ok", "ids": []},
+                "artifact": {"status": "ok"},
+                "syft_observed": True,
+            }
+        data = {
+            "collected_at": "2026-12-08T00:00:00Z",
+            "projects": [graph],
+            "packages": packages,
+            "scorecards": {
+                "github.com/test/root": self.ok_scorecard(pilot.scorecard_url("github.com/test/root"), score=8.0),
+                repo: result,
+                "github.com/test/indirect": self.ok_scorecard(pilot.scorecard_url("github.com/test/indirect"), score=7.5),
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            analysis = pilot.analyze_dataset(data, tmp, 7, 5)
+        project = analysis["projects"][0]
+        self.assertEqual(project["unknown_scores"], 0)
+        self.assertEqual(project["low_scoring_dependencies"], 1)
+        self.assertEqual(project["by_depth"]["1"]["low_scoring_dependencies"], 1)
+
+    def test_get_project_without_original_repository_name_skips_retry(self):
+        repo = "github.com/test/missing-name"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        http = MockHTTP({
+            sc_lower: self.not_found(sc_lower),
+            gp_url: {"status": "ok", "evidence": self.evidence(gp_url, 200), "data": {"projectKey": {"id": repo}, "scorecard": {}}},
+        })
+        result = pilot.fetch_scorecard(http, repo)
+
+        self.assertEqual(http.calls, [sc_lower, gp_url])
+        self.assertEqual(result["status"], "not_found")
+        self.assertIsNone(pilot.scorecard_value(result))
+        self.assertTrue(result["casing_recovery"]["attempted"])
+        self.assertFalse(result["casing_recovery"]["retry_attempted"])
+        self.assertEqual(result["casing_recovery"]["get_project_status"], "ok")
+        self.assertIsNone(result["casing_recovery"]["original_repository"])
+        self.assertIsNone(result["casing_recovery"]["retry_result"])
+
+    def test_get_project_failure_preserves_not_found_without_retry(self):
+        repo = "github.com/test/gp-error"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        http = MockHTTP({
+            sc_lower: self.not_found(sc_lower),
+            gp_url: {"status": "error", "evidence": self.evidence(gp_url, 503), "data": None},
+        })
+        result = pilot.fetch_scorecard(http, repo)
+
+        self.assertEqual(http.calls, [sc_lower, gp_url])
+        self.assertEqual(result["status"], "not_found")
+        self.assertIsNone(pilot.scorecard_value(result))
+        self.assertTrue(result["casing_recovery"]["attempted"])
+        self.assertFalse(result["casing_recovery"]["retry_attempted"])
+        self.assertEqual(result["casing_recovery"]["get_project_status"], "error")
+        self.assertIsNone(result["casing_recovery"]["original_repository"])
+        self.assertIsNone(result["casing_recovery"]["retry_result"])
+
+    def test_identical_casing_does_not_retry_scorecard(self):
+        repo = "github.com/test/same-case"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        http = MockHTTP({
+            sc_lower: self.not_found(sc_lower),
+            gp_url: {
+                "status": "ok",
+                "evidence": self.evidence(gp_url, 200),
+                "data": {"scorecard": {"repository": {"name": repo}, "overallScore": 6.0}},
+            },
+        })
+        result = pilot.fetch_scorecard(http, repo)
+
+        self.assertEqual(http.calls, [sc_lower, gp_url])
+        self.assertEqual(result["status"], "not_found")
+        self.assertIsNone(pilot.scorecard_value(result))
+        self.assertTrue(result["casing_recovery"]["attempted"])
+        self.assertFalse(result["casing_recovery"]["retry_attempted"])
+        self.assertEqual(result["casing_recovery"]["original_repository"], repo)
+        self.assertIsNone(result["casing_recovery"]["retry_result"])
+
+    def test_retry_also_returns_404_preserves_unknown_and_both_outcomes(self):
+        repo = "github.com/raynos/function-bind"
+        original_repo = "github.com/Raynos/function-bind"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        sc_orig = pilot.scorecard_url(original_repo)
+        http = MockHTTP({
+            sc_lower: self.not_found(sc_lower),
+            gp_url: {
+                "status": "ok",
+                "evidence": self.evidence(gp_url, 200),
+                "data": {"scorecard": {"repository": {"name": original_repo}, "overallScore": 4.5}},
+            },
+            sc_orig: self.not_found(sc_orig),
+        })
+        result = pilot.fetch_scorecard(http, repo)
+
+        self.assertEqual(http.calls, [sc_lower, gp_url, sc_orig])
+        self.assertEqual(result["status"], "not_found")
+        self.assertIsNone(pilot.scorecard_value(result))
+        recovery = result["casing_recovery"]
+        self.assertTrue(recovery["attempted"])
+        self.assertTrue(recovery["retry_attempted"])
+        self.assertEqual(recovery["initial_result"]["status"], "not_found")
+        self.assertEqual(recovery["initial_result"]["evidence"]["url"], sc_lower)
+        self.assertEqual(recovery["retry_result"]["status"], "not_found")
+        self.assertEqual(recovery["retry_result"]["evidence"]["url"], sc_orig)
+        self.assertIsNone(recovery["retry_result"]["score"])
+
+    def test_non_404_scorecard_error_does_not_trigger_recovery(self):
+        repo = "github.com/test/server-error"
+        sc_lower = pilot.scorecard_url(repo)
+        for status, http_code in (("error", 500), ("invalid", 200)):
+            http = MockHTTP({
+                sc_lower: {"status": status, "evidence": self.evidence(sc_lower, http_code), "data": None},
+            })
+            result = pilot.fetch_scorecard(http, repo)
+            self.assertEqual(http.calls, [sc_lower])
+            self.assertEqual(result["status"], status)
+            self.assertIsNone(pilot.scorecard_value(result))
+            self.assertFalse(result["casing_recovery"]["attempted"])
+            self.assertFalse(result["casing_recovery"]["retry_attempted"])
+            self.assertIsNone(result["casing_recovery"]["get_project_status"])
+
+    def test_different_repository_or_host_does_not_retry(self):
+        repo = "github.com/chalker/safer-buffer"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        for candidate, expected_orig in (
+            ("github.com/other/safer-buffer", "github.com/other/safer-buffer"),
+            ("gitlab.com/ChALkeR/safer-buffer", None),
+        ):
+            http = MockHTTP({
+                sc_lower: self.not_found(sc_lower),
+                gp_url: {
+                    "status": "ok",
+                    "evidence": self.evidence(gp_url, 200),
+                    "data": {"scorecard": {"repository": {"name": candidate}, "overallScore": 5.0}},
+                },
+            })
+            result = pilot.fetch_scorecard(http, repo)
+            self.assertEqual(http.calls, [sc_lower, gp_url])
+            self.assertEqual(result["status"], "not_found")
+            self.assertIsNone(pilot.scorecard_value(result))
+            self.assertTrue(result["casing_recovery"]["attempted"])
+            self.assertFalse(result["casing_recovery"]["retry_attempted"])
+            self.assertEqual(result["casing_recovery"]["original_repository"], expected_orig)
+            self.assertIsNone(result["casing_recovery"]["retry_result"])
+
+
 if __name__ == "__main__":
     unittest.main()

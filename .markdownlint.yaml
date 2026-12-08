@@ -1,0 +1,5 @@
+# Config for markdownlint-cli2: https://github.com/DavidAnson/markdownlint
+default: true
+
+# Docs here use long, unwrapped lines.
+MD013: false

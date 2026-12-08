@@ -1,0 +1,6 @@
+# URLs that need sign-in or block automated requests, so they fail in CI
+# even when they work in a browser.
+^https://docs\.google\.com/
+^https://calendar\.google\.com/
+^https://app\.slack\.com/
+^https://openssf\.slack\.com/

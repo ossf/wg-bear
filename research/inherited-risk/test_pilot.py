@@ -122,6 +122,7 @@ class Analysis(unittest.TestCase):
         data["projects"][0]["status"] = "partial"
         with tempfile.TemporaryDirectory() as tmp:
             result = pilot.analyze_dataset(data, tmp, 7, 5)
+        self.assertEqual(result["projects"][0]["dependency_data_status"], "partial")
         self.assertTrue(all(row["eligible_roots"] == 0 for row in result["threshold_sensitivity"]))
 
     def test_depth_limit_excludes_indirect_signal(self):
@@ -238,6 +239,112 @@ class Analysis(unittest.TestCase):
             depths,
             [str(depth) for depth in range(1, 11)],
         )
+
+    def test_missing_dependency_graph_is_distinct_from_empty_graph(self):
+        empty_graph = pilot.normalize_graph(
+            {"nodes": [{"versionKey": key("empty"), "relation": "SELF"}], "edges": []},
+            key("empty"),
+        )
+        missing_graph = {
+            "root": "pkg:pypi/missing@1.0",
+            "status": "not_found",
+            "nodes": [],
+            "edges": [],
+            "errors": ["Dependency graph unavailable"],
+        }
+        data = {
+            "collected_at": "2026-12-08T00:00:00Z",
+            "projects": [empty_graph, missing_graph],
+            "packages": {
+                "pkg:pypi/empty@1.0": {
+                    "key": key("empty"),
+                    "mapping": {"repository": "github.com/test/empty", "status": "mapped"},
+                    "osv": {"status": "ok", "ids": []},
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                }
+            },
+            "scorecards": {
+                "github.com/test/empty": {"status": "ok", "data": {"score": 8, "checks": []}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(data, tmp, 7, 5)
+            report = (Path(tmp) / "report.txt").read_text(encoding="utf-8")
+
+        empty_row, missing_row = result["projects"]
+        self.assertEqual(empty_row["graph_status"], "ok")
+        self.assertEqual(empty_row["dependency_data_status"], "complete")
+        self.assertEqual(empty_row["dependencies"], 0)
+        self.assertEqual(empty_row["unknown_scores"], 0)
+        self.assertEqual(empty_row["by_depth"], {})
+
+        self.assertEqual(missing_row["graph_status"], "not_found")
+        self.assertEqual(missing_row["dependency_data_status"], "unavailable")
+        for field in (
+            "dependencies",
+            "direct",
+            "transitive",
+            "low_scoring_dependencies",
+            "osv_matched_dependencies",
+            "unknown_scores",
+            "unknown_osv",
+            "syft_unobserved_dependencies",
+            "by_depth",
+        ):
+            self.assertIsNone(missing_row[field])
+        self.assertIn("pkg:pypi/missing@1.0 | not_found | None | unknown | unknown | unknown | unknown/unknown", report)
+        self.assertIn("pkg:pypi/empty@1.0 | ok | 8 | 0 (0/0) | 0 | 0 | 0/0", report)
+
+    def test_unavailable_graph_aggregates_do_not_treat_missing_as_clean(self):
+        data = self.dataset()
+        data["projects"].append({
+            "root": "pkg:pypi/unavailable@1.0",
+            "status": "error",
+            "nodes": [],
+            "edges": [],
+            "errors": ["Dependency graph unavailable"],
+        })
+        data["packages"]["pkg:pypi/unavailable@1.0"] = {
+            "key": key("unavailable"),
+            "mapping": {"repository": "github.com/test/unavailable", "status": "mapped"},
+            "osv": {"status": "ok", "ids": []},
+            "artifact": {"status": "ok"},
+            "syft_observed": True,
+        }
+        data["scorecards"]["github.com/test/unavailable"] = {
+            "status": "ok",
+            "data": {"score": 9.0, "checks": []},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(data, tmp, 7, 5)
+
+        unavailable_row = result["projects"][1]
+        self.assertEqual(unavailable_row["repository_score"], 9.0)
+        self.assertEqual(unavailable_row["graph_status"], "error")
+        self.assertEqual(unavailable_row["dependency_data_status"], "unavailable")
+        self.assertIsNone(unavailable_row["dependencies"])
+        self.assertEqual(result["coverage"]["projects"], 2)
+        self.assertEqual(result["coverage"]["graph_status"], {"ok": 1, "error": 1})
+        self.assertEqual(result["coverage"]["unavailable_dependency_graphs"], 1)
+        self.assertTrue(all(row["eligible_roots"] == 1 for row in result["threshold_sensitivity"]))
+        self.assertTrue(all(row["unavailable_graph_roots"] == 1 for row in result["threshold_sensitivity"]))
+
+    def test_ok_status_with_no_nodes_is_treated_as_unavailable(self):
+        data = {
+            "collected_at": "2026-12-08T00:00:00Z",
+            "projects": [{"root": "pkg:pypi/malformed@1.0", "status": "ok", "nodes": [], "edges": []}],
+            "packages": {},
+            "scorecards": {},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(data, tmp, 7, 5)
+        row = result["projects"][0]
+        self.assertEqual(row["dependency_data_status"], "unavailable")
+        self.assertIsNone(row["dependencies"])
+        self.assertIsNone(row["unknown_scores"])
+        self.assertEqual(result["coverage"]["unavailable_dependency_graphs"], 1)
+        self.assertTrue(all(item["eligible_roots"] == 0 for item in result["threshold_sensitivity"]))
 
 
 if __name__ == "__main__":

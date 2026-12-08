@@ -128,6 +128,7 @@ verification summary are written beneath the run's `guac/` directory.
 - **`by_depth` scope:** Measures observed dependency counts, low Scorecard scores, public OSV matches, unknown Scorecard scores, unknown OSV outcomes, and Syft-unobserved dependencies at each integer depth.
 - **Direct vs. transitive:** Depth `1` represents direct dependencies; depth `2` and beyond represent transitive dependencies.
 - **Root exclusion:** Root packages (depth `0`) are excluded from inherited-risk and `by_depth` dependency metrics.
+- **Unavailable dependency graphs:** When `deps.dev` graph collection fails (`not_found`, `error`, `invalid`, or empty `nodes`), `graph_status` is preserved, `dependency_data_status` is marked `"unavailable"`, dependency-level metrics and `by_depth` are emitted as `null` (`unknown` in `report.txt`) rather than `0`, and `coverage` / `threshold_sensitivity` record `unavailable_dependency_graphs` / `unavailable_graph_roots`. Successfully collected empty graphs (`status: "ok"` with a root `SELF` node) report `0` dependencies with `dependency_data_status: "complete"`.
 - **Shortest observed path:** Dependency depth represents the shortest observed path from the root in the `deps.dev` graph.
 - **`--max-depth` filtering:** Passing `--max-depth 1` restricts `by_depth` and inherited dependency counts to direct dependencies only.
 - **Scorecard check summaries:** `checks_by_root_ecosystem` includes the root (depth `0`) and eligible dependency repositories within `--max-depth` (excluding deeper repositories beyond `--max-depth` when set).

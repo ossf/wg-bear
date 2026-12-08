@@ -359,12 +359,26 @@ def analyze_dataset(data, output, good, low, max_depth=None):
     check_rows = {}
     for graph in data["projects"]:
         identifier = graph["root"]
+        graph_status = graph.get("status", "unknown")
+        graph_available = graph_status in ("ok", "partial") and bool(graph.get("nodes"))
         root_package = packages.get(identifier, {})
         root_repo = root_package.get("mapping", {}).get("repository")
         root_score = scorecard_value(cards.get(root_repo, {}))
+        if not graph_available:
+            row = {"root": identifier, "graph_status": graph_status,
+                   "dependency_data_status": "unavailable", "repository_score": root_score,
+                   "dependencies": None, "direct": None, "transitive": None,
+                   "low_scoring_dependencies": None, "osv_matched_dependencies": None,
+                   "unknown_scores": None, "unknown_osv": None,
+                   "syft_unobserved_dependencies": None, "by_depth": None}
+            projects.append(row)
+            continue
+
         descendants = [node for node in graph["nodes"] if node["depth"] is not None and node["depth"] > 0
                        and (max_depth is None or node["depth"] <= max_depth)]
-        row = {"root": identifier, "graph_status": graph["status"], "repository_score": root_score,
+        row = {"root": identifier, "graph_status": graph_status,
+               "dependency_data_status": "complete" if graph_status == "ok" else "partial",
+               "repository_score": root_score,
                "dependencies": len(descendants), "direct": sum(node["depth"] == 1 for node in descendants),
                "transitive": sum(node["depth"] > 1 for node in descendants), "low_scoring_dependencies": 0,
                "osv_matched_dependencies": 0, "unknown_scores": 0, "unknown_osv": 0,
@@ -439,9 +453,11 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             group["zero_scores"] += score == 0
             group["below_ten"] += score < 10
     sensitivity = []
+    unavailable_roots = sum(p["dependencies"] is None for p in projects)
     for high in sorted({6, 7, 8, good}):
         for cutoff in sorted({3, 5, low}):
-            eligible = [p for p in projects if p["repository_score"] is not None and p["repository_score"] >= high and p["graph_status"] == "ok"]
+            eligible = [p for p in projects if p["repository_score"] is not None and p["repository_score"] >= high
+                        and p["graph_status"] == "ok" and p["dependencies"] is not None]
             exposed = 0
             for project in eligible:
                 graph = next(g for g in data["projects"] if g["root"] == project["root"])
@@ -455,12 +471,16 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                         break
             sensitivity.append({"good_at_least": high, "low_below": cutoff, "eligible_roots": len(eligible), "roots_with_observed_signal": exposed,
                                 "eligible_roots_with_unknown_dependency_scores": sum(p["unknown_scores"] > 0 for p in eligible),
-                                "eligible_roots_with_unknown_osv_results": sum(p["unknown_osv"] > 0 for p in eligible)})
+                                "eligible_roots_with_unknown_osv_results": sum(p["unknown_osv"] > 0 for p in eligible),
+                                "unavailable_graph_roots": unavailable_roots})
     result = {"collected_at": data["collected_at"], "thresholds": {"good_at_least": good, "low_below": low}, "max_depth": max_depth,
               "projects": projects, "checks_by_root_ecosystem": checks_by_ecosystem,
               "shared_observed_signals": sorted((p for p in weak_shared.values() if len(p["roots"]) > 1), key=lambda p: (-len(p["roots"]), p["purl"])),
               "threshold_sensitivity": sensitivity,
-              "coverage": {"package_versions": len(packages), "mapping_status": dict(Counter(p["mapping"]["status"] for p in packages.values())),
+              "coverage": {"projects": len(projects),
+                           "graph_status": dict(Counter(p["graph_status"] for p in projects)),
+                           "unavailable_dependency_graphs": unavailable_roots,
+                           "package_versions": len(packages), "mapping_status": dict(Counter(p["mapping"]["status"] for p in packages.values())),
                            "artifact_status": dict(Counter(p["artifact"]["status"] for p in packages.values())),
                            "syft_observed": sum(p["syft_observed"] for p in packages.values())}}
     write_json(Path(output) / "analysis.json", sort_analysis_keys(result), sort_keys=False)
@@ -468,12 +488,17 @@ def analyze_dataset(data, output, good, low, max_depth=None):
              "Convenience sample; no ecosystem prevalence or maintainer ranking is estimated.",
              "Root and dependency scores are current repository practices, not release-time scores.",
              "OSV matches are public advisory matches, not evidence of exploitability.", "",
-             "Root | Repo score | Dependencies (direct/transitive) | Low scores | OSV matches | Unknown scores/OSV"]
+             "Root | Graph status | Repo score | Dependencies (direct/transitive) | Low scores | OSV matches | Unknown scores/OSV"]
     for row in projects:
-        lines.append(f"{row['root']} | {row['repository_score']} | {row['dependencies']} ({row['direct']}/{row['transitive']}) | "
-                     f"{row['low_scoring_dependencies']} | {row['osv_matched_dependencies']} | {row['unknown_scores']}/{row['unknown_osv']}")
+        if row["dependencies"] is None:
+            lines.append(f"{row['root']} | {row['graph_status']} | {row['repository_score']} | "
+                         f"unknown | unknown | unknown | unknown/unknown")
+        else:
+            lines.append(f"{row['root']} | {row['graph_status']} | {row['repository_score']} | "
+                         f"{row['dependencies']} ({row['direct']}/{row['transitive']}) | "
+                         f"{row['low_scoring_dependencies']} | {row['osv_matched_dependencies']} | {row['unknown_scores']}/{row['unknown_osv']}")
     lines += ["", "Coverage: " + json.dumps(result["coverage"], sort_keys=True), "",
-              "A missing score is unknown, never zero. OSV errors and truncated responses are unknown, never clean.",
+              "A missing score or unavailable dependency graph is unknown, never zero. OSV errors and truncated responses are unknown, never clean.",
               "Dependency depth is the shortest path in the observed deps.dev graph; build/dev/platform coverage is not assumed.",
               "The Syft inventory is an independent scan of published distribution metadata, not a complete runtime SBOM.",
               "See analysis.json for check denominators, shared package versions and threshold sensitivity."]

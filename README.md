@@ -1,7 +1,7 @@
 
 # Belonging, Empowerment, Allyship and Representation (BEAR) for Open Source Developers
 
-## Welcome to the OpenSSF BEAR Working Group!</h1>
+## Welcome to the OpenSSF BEAR Working Group!
 
 Anyone is welcome to join our open discussions related to the group's mission and charter.
 

@@ -2,7 +2,7 @@
 
 The WG is planning for the following focus areas and activities.
 
-You can find more detals about ongoing and past activities in our
+You can find more details about ongoing and past activities in our
 [quarterly reports](https://github.com/ossf/tac/tree/main/TI-reports)
 to the OpenSSF TAC.
 
@@ -18,8 +18,8 @@ tech tip they would like to share with the OpenSSF and beyond.
 
 Other OSS foundations or communities host monthly virtual onboarding meetings,
 in which new community members are given an overview of the ongoing OpenSSF
-initiatives and can learn about getting involved. We are considering to
-collaborate with other foundations on this.
+initiatives and can learn about getting involved. We are considering
+collaborating with other foundations on this.
 
 ### Q2/Q3: Mentorship
 

@@ -9,6 +9,12 @@ Anyone is welcome to join our open discussions related to the group's mission an
 
 Ready to contribute? Start by reviewing our [CONTRIBUTING.md](./CONTRIBUTING.md) file for guidelines on how to participate. You'll find details on connecting with us through our public calendar and Slack channel, reporting issues, suggesting improvements, and submitting pull requests. We look forward to building a more inclusive cybersecurity community together!
 
+If you're new to OpenSSF, start with BEAR's **From Beginner to Builder** series.
+
+* [Explore the OpenSSF community and working groups](https://openssf.org/blog/2025/08/08/from-beginner-to-builder-understanding-openssf-community-and-working-groups/)
+* [Make your first code contribution](https://openssf.org/blog/2025/09/22/from-beginner-to-builder-your-first-code-contribution/)
+* [Find free OpenSSF and Linux Foundation courses](https://openssf.org/blog/2025/12/12/from-beginner-to-builder-free-openssf-and-linux-foundation-education-courses/)
+
 ### Mission
 
 The mission of the BEAR Working Group (WG) is to foster a more diverse and inclusive cybersecurity workforce by implementing strategies to increase representation and enhance effectiveness through advocacy, collaboration, and tailored initiatives.

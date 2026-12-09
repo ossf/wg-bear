@@ -547,13 +547,11 @@ def analyze_dataset(data, output, good, low, max_depth=None):
 
         # Count distinct repositories per root ecosystem, not package versions or repeated graph visits.
         ecosystem = root_package.get("key", {}).get("system", "unknown")
-        if max_depth is None:
-            eligible_nodes = graph["nodes"]
-        else:
-            eligible_nodes = [
-                node for node in graph["nodes"]
-                if node["depth"] is not None and node["depth"] <= max_depth
-            ]
+        eligible_nodes = [
+            node for node in graph["nodes"]
+            if node["depth"] is not None
+            and (max_depth is None or node["depth"] <= max_depth)
+        ]
         repos = {
             packages[node["purl"]]["mapping"]["repository"]
             for node in eligible_nodes

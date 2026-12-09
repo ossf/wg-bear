@@ -301,6 +301,55 @@ class Analysis(unittest.TestCase):
         self.assertIn("DirectCheck", checks)
         self.assertNotIn("IndirectCheck", checks)
 
+    def test_unreachable_node_excluded_from_scorecard_check_summary_without_max_depth(self):
+        graph = pilot.normalize_graph(
+            {
+                "nodes": [
+                    {"versionKey": key("root"), "relation": "SELF"},
+                    {"versionKey": key("direct"), "relation": "DIRECT"},
+                    {"versionKey": key("orphan"), "relation": "INDIRECT"},
+                ],
+                "edges": [{"fromNode": 0, "toNode": 1}],
+            },
+            key("root"),
+        )
+        self.assertIsNone(graph["nodes"][2]["depth"])
+        packages = {
+            node["purl"]: {
+                "key": node["key"],
+                "mapping": {"repository": "github.com/test/" + node["key"]["name"], "status": "mapped"},
+                "osv": {"status": "ok", "ids": []},
+                "artifact": {"status": "ok"},
+                "syft_observed": True,
+            }
+            for node in graph["nodes"]
+        }
+        data = {
+            "collected_at": "2026-12-05T00:00:00Z",
+            "projects": [graph],
+            "packages": packages,
+            "scorecards": {
+                "github.com/test/root": {
+                    "status": "ok",
+                    "data": {"score": 8, "checks": [{"name": "RootCheck", "score": 8}]},
+                },
+                "github.com/test/direct": {
+                    "status": "ok",
+                    "data": {"score": 7, "checks": [{"name": "DirectCheck", "score": 7}]},
+                },
+                "github.com/test/orphan": {
+                    "status": "ok",
+                    "data": {"score": 2, "checks": [{"name": "OrphanCheck", "score": 2}]},
+                },
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            result = pilot.analyze_dataset(data, tmp, 7, 5, max_depth=None)
+        checks = result["checks_by_root_ecosystem"]["PYPI"]
+        self.assertIn("RootCheck", checks)
+        self.assertIn("DirectCheck", checks)
+        self.assertNotIn("OrphanCheck", checks)
+
     def test_depth_keys_are_sorted_numerically_in_serialized_json(self):
         nodes = [{"versionKey": key("root"), "relation": "SELF"}]
         for depth in range(1, 11):

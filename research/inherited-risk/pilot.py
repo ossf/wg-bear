@@ -18,7 +18,7 @@ import sys
 import tarfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, urlopen
 import zipfile
 
@@ -72,6 +72,19 @@ def purl(key):
     kind = SYSTEMS[key["system"]][0]
     name = quote(canonical_name(key["system"], key["name"]), safe="/")
     return f"pkg:{kind}/{name}@{quote(key['version'], safe='')}"
+
+
+def canonical_syft_purl(value):
+    """Normalize npm package-name casing in Syft or registry pURLs without changing other ecosystems."""
+    base = value.split("#", 1)[0].split("?", 1)[0]
+    if not base.startswith("pkg:npm/"):
+        return base
+    remainder = base[len("pkg:npm/"):]
+    name_part, sep, version_part = remainder.rpartition("@")
+    if not sep or not name_part:
+        return base
+    canonical = quote(canonical_name("NPM", unquote(name_part)), safe="/")
+    return f"pkg:npm/{canonical}@{version_part}"
 
 
 def digest(value):
@@ -221,6 +234,15 @@ def scorecard_url(repo):
     return "https://api.securityscorecards.dev/projects/" + repo
 
 
+def clean_github_repo(name):
+    if not isinstance(name, str):
+        return None
+    cleaned = name.removeprefix("https://").rstrip("/").removesuffix(".git").rstrip("/")
+    if not re.fullmatch(r"github\.com/[^/\s?#]+/[^/\s?#]+", cleaned):
+        return None
+    return cleaned
+
+
 def original_repository_name(project_response):
     if project_response.get("status") != "ok" or not isinstance(project_response.get("data"), dict):
         return None
@@ -230,29 +252,103 @@ def original_repository_name(project_response):
     repository = scorecard.get("repository")
     if not isinstance(repository, dict):
         return None
-    name = repository.get("name")
-    if not isinstance(name, str):
+    return clean_github_repo(repository.get("name"))
+
+
+def parse_scorecard_date(data):
+    if not isinstance(data, dict):
         return None
-    cleaned = name.removeprefix("https://").rstrip("/").removesuffix(".git")
-    if not re.fullmatch(r"github\.com/[^/\s?#]+/[^/\s?#]+", cleaned):
+    raw = data.get("date")
+    if not isinstance(raw, str) or not raw.strip():
         return None
-    return cleaned
+    text = raw.strip()
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            return datetime.fromisoformat(text + "T00:00:00+00:00")
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def valid_scorecard_candidate(response, expected_repo):
+    """Validate Scorecard response status, structure, numeric score, and repository identity."""
+    if response.get("status") != "ok" or not isinstance(response.get("data"), dict):
+        return False, "status_" + str(response.get("status"))
+    data = response["data"]
+    if scorecard_value(response) is None:
+        return False, "invalid_score"
+    if "checks" in data and (
+        not isinstance(data["checks"], list)
+        or not all(isinstance(check, dict) and isinstance(check.get("name"), str) for check in data["checks"])
+    ):
+        return False, "invalid_checks"
+    if "repo" in data:
+        repo_info = data["repo"]
+        if not isinstance(repo_info, dict):
+            return False, "invalid_repo_metadata"
+        cleaned = clean_github_repo(repo_info.get("name"))
+        if cleaned is None:
+            return False, "invalid_repo_metadata"
+        if cleaned.lower() != expected_repo.lower():
+            return False, "repository_mismatch"
+    return True, None
+
+
+def scorecard_result_summary(response):
+    data = response.get("data")
+    return {
+        "status": response["status"],
+        "score": scorecard_value(response),
+        "date": data.get("date") if isinstance(data, dict) and isinstance(data.get("date"), str) else None,
+        "repository": (
+            clean_github_repo(data["repo"].get("name"))
+            if isinstance(data, dict) and isinstance(data.get("repo"), dict)
+            else None
+        ),
+        "evidence": response["evidence"],
+    }
+
+
+def select_scorecard_response(initial, retry, repo, original_repo):
+    """Explicitly choose between initial lowercase and canonical Scorecard responses."""
+    retry_valid, retry_reason = valid_scorecard_candidate(retry, original_repo)
+    if initial["status"] == "not_found":
+        if retry_valid:
+            return retry, "retry", "recovered_from_not_found"
+        return initial, "initial", f"canonical_retry_{retry_reason}"
+
+    initial_valid, _ = valid_scorecard_candidate(initial, repo)
+    if not retry_valid:
+        return initial, "initial", f"canonical_retry_{retry_reason}"
+    if not initial_valid:
+        return retry, "retry", "initial_invalid_canonical_selected"
+
+    initial_date = parse_scorecard_date(initial.get("data"))
+    retry_date = parse_scorecard_date(retry.get("data"))
+    if retry_date is None:
+        return initial, "initial", "canonical_result_undated"
+    if initial_date is None:
+        return initial, "initial", "initial_result_undated"
+    if retry_date > initial_date:
+        return retry, "retry", "canonical_result_newer"
+    return initial, "initial", "initial_result_current_or_newer"
 
 
 def fetch_scorecard(http, repo):
-    """Look up Scorecard by lowercase repo; recover original GitHub casing via deps.dev GetProject on 404."""
+    """Look up Scorecard by lowercase repo; verify canonical GitHub casing via deps.dev GetProject."""
     initial = http.json(scorecard_url(repo))
-    initial_result = {
-        "status": initial["status"],
-        "score": scorecard_value(initial),
-        "evidence": initial["evidence"],
-    }
-    if initial["status"] != "not_found":
+    initial_result = scorecard_result_summary(initial)
+    if initial["status"] not in ("ok", "not_found"):
         return {
             **initial,
             "casing_recovery": {
                 "attempted": False,
                 "retry_attempted": False,
+                "selected": "initial",
+                "selection_reason": "initial_error_not_retried",
                 "initial_result": initial_result,
                 "get_project_status": None,
                 "get_project_evidence": None,
@@ -268,22 +364,38 @@ def fetch_scorecard(http, repo):
         and original_repo.lower() == repo.lower()
         and original_repo != repo
     )
-    retry = http.json(scorecard_url(original_repo)) if should_retry else None
-    retry_result = (
-        {
-            "status": retry["status"],
-            "score": scorecard_value(retry),
-            "evidence": retry["evidence"],
+    if not should_retry:
+        if project_response["status"] != "ok" or original_repo is None:
+            reason = "canonical_repository_unavailable"
+        elif original_repo.lower() != repo.lower():
+            reason = "canonical_repository_mismatch"
+        else:
+            reason = "canonical_repository_identical"
+        return {
+            **initial,
+            "casing_recovery": {
+                "attempted": True,
+                "retry_attempted": False,
+                "selected": "initial",
+                "selection_reason": reason,
+                "initial_result": initial_result,
+                "get_project_status": project_response["status"],
+                "get_project_evidence": project_response["evidence"],
+                "original_repository": original_repo,
+                "retry_result": None,
+            },
         }
-        if retry is not None
-        else None
-    )
-    effective = retry if retry is not None and retry["status"] == "ok" else initial
+
+    retry = http.json(scorecard_url(original_repo))
+    retry_result = scorecard_result_summary(retry)
+    effective, selected, reason = select_scorecard_response(initial, retry, repo, original_repo)
     return {
         **effective,
         "casing_recovery": {
             "attempted": True,
-            "retry_attempted": retry is not None,
+            "retry_attempted": True,
+            "selected": selected,
+            "selection_reason": reason,
             "initial_result": initial_result,
             "get_project_status": project_response["status"],
             "get_project_evidence": project_response["evidence"],
@@ -452,12 +564,16 @@ def collect(args):
                     "-o", "syft-json=" + str(root / "syft.json"),
                     "-o", "cyclonedx-json=" + str(root / "syft.cdx.json"), "--quiet"], check=True, timeout=180)
     inventory = read_json(root / "syft.json")
-    observed = {artifact.get("purl", "").split("?", 1)[0] for artifact in inventory.get("artifacts", [])}
+    observed = {
+        canonical_syft_purl(artifact.get("purl", ""))
+        for artifact in inventory.get("artifacts", [])
+        if isinstance(artifact.get("purl"), str) and artifact.get("purl")
+    }
     for identifier, package in packages.items():
         # Registry version aliases are supported by the saved registry response.
         # An unavailable artifact was never evaluated by Syft.
         if package["artifact"]["status"] == "ok":
-            registry_purl = package["artifact"].get("registry_purl", identifier)
+            registry_purl = canonical_syft_purl(package["artifact"].get("registry_purl") or identifier)
             package["syft_observed"] = registry_purl in observed
         else:
             package["syft_observed"] = None

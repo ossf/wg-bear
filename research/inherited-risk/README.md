@@ -21,15 +21,24 @@ cannot establish how common inherited risk is across either ecosystem.
    its registry digest. Extract only the wheel's `METADATA` or npm `package.json`.
    Do not install packages, run lifecycle scripts or build source distributions.
 4. Generate native Syft JSON and CycloneDX SBOMs from those authentic metadata
-   files. Record which graph identities were actually observed. Preserve registry
+   files. Record which graph identities were actually observed, normalizing npm
+   package-name casing when comparing Syft pURLs (e.g. `JSONStream` vs
+   `jsonstream`) while leaving other ecosystems unchanged. Preserve registry
    version aliases, such as a registry answering `3.20.0` with version `3.20`.
 5. Retrieve available OpenSSF Scorecard results and query OSV for exact versioned
    package URLs. Preserve the request, response bytes, timestamps and SHA-256
-   digests. When an initial lowercase GitHub Scorecard lookup returns HTTP 404,
-   query `deps.dev` `GetProject` for `scorecard.repository.name` and, if the
-   original casing differs, retry the Scorecard API once using that casing while
+   digests. When an initial lowercase GitHub Scorecard lookup succeeds or
+   returns HTTP 404, query `deps.dev` `GetProject` for
+   `scorecard.repository.name`; if it resolves to the same GitHub repository
+   with different casing, query the Scorecard API at that canonical path while
    preserving both lookup outcomes as evidence (never substituting the older
-   embedded `GetProject` score). A run reuses its saved responses; a new
+   embedded `GetProject` score). Canonical responses are selected only after
+   validating response structure and repository identity: recovering from HTTP
+   404 when valid, or superseding an `ok` lowercase lookup only when both
+   responses have parseable `date` values and the canonical result is strictly
+   newer. Because freshness comparison relies on reported `date` metadata, a
+   canonical lookup with a missing/unparseable date or an equal date does not
+   supersede the initial result. A run reuses its saved responses; a new
    collection uses a new directory.
 6. Analyse check scores, inherited signals, shared package versions, threshold
    sensitivity and optional dependency-depth limits.
@@ -192,7 +201,7 @@ The pilot currently relies solely on `deps.dev` `GetDependencies` for graph cons
 
 ## Validation and remaining research work
 
-The offline regression suite currently contains 57 tests covering identity
+The offline regression suite currently contains 64 tests covering identity
 normalization, conflicting mappings, cycles, shortest paths, invalid edges,
 mismatched releases, missing scores, OSV errors and pagination, conditional
 denominators, root versus inherited advisory counts, graph availability,

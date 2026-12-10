@@ -76,6 +76,7 @@ class Identities(unittest.TestCase):
         lower_deps_url = "https://api.deps.dev/v3/systems/NPM/packages/jsonstream/versions/1.3.5:dependencies"
         osv_url = "https://api.osv.dev/v1/querybatch"
         sc_url = pilot.scorecard_url("github.com/dominictarr/jsonstream")
+        gp_url = pilot.project_url("github.com/dominictarr/jsonstream")
         ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-08T00:00:00Z", "sha256": "abc"}
         responses = {
             lower_deps_url: {"status": "not_found", "evidence": {**ev, "url": lower_deps_url, "http_status": 404, "error": "HTTP 404"}, "data": None},
@@ -90,6 +91,11 @@ class Identities(unittest.TestCase):
                 "data": {"relatedProjects": [{"projectKey": {"id": "github.com/dominictarr/JSONStream"}, "relationType": "SOURCE_REPO"}]},
             },
             sc_url: {"status": "ok", "evidence": {**ev, "url": sc_url}, "data": {"score": 4.2, "checks": []}},
+            gp_url: {
+                "status": "ok",
+                "evidence": {**ev, "url": gp_url},
+                "data": {"scorecard": {"repository": {"name": "github.com/dominictarr/jsonstream"}}},
+            },
             osv_url: {"status": "ok", "evidence": {**ev, "url": osv_url}, "data": {"results": [{}]}},
         }
         mock_http = MockHTTP(responses)
@@ -119,6 +125,87 @@ class Identities(unittest.TestCase):
         self.assertEqual(saved["projects"][0]["status"], "ok")
         self.assertIn("pkg:npm/jsonstream@1.3.5", saved["packages"])
         self.assertEqual(saved["packages"]["pkg:npm/jsonstream@1.3.5"]["key"]["name"], "JSONStream")
+
+    def test_collect_observes_mixed_case_npm_syft_purl(self):
+        npm_key = key("JSONStream", "1.3.5", "NPM")
+        pypi_key = key("requests", "2.32.3", "PYPI")
+        missing_key = key("left-pad", "1.3.0", "NPM")
+        unscanned_key = key("docopt", "0.6.2", "PYPI")
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-10T00:00:00Z", "sha256": "abc"}
+        responses = {
+            pilot.dependency_url(npm_key) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {
+                    "nodes": [
+                        {"versionKey": npm_key, "relation": "SELF"},
+                        {"versionKey": pypi_key, "relation": "DIRECT"},
+                        {"versionKey": missing_key, "relation": "DIRECT"},
+                        {"versionKey": unscanned_key, "relation": "DIRECT"},
+                    ],
+                    "edges": [
+                        {"fromNode": 0, "toNode": 1},
+                        {"fromNode": 0, "toNode": 2},
+                        {"fromNode": 0, "toNode": 3},
+                    ],
+                },
+            },
+            pilot.dependency_url(npm_key): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            pilot.dependency_url(pypi_key): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            pilot.dependency_url(missing_key): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            pilot.dependency_url(unscanned_key): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            "https://api.osv.dev/v1/querybatch": {"status": "ok", "evidence": ev, "data": {"results": [{}, {}, {}, {}]}},
+        }
+        mock_http = MockHTTP(responses)
+        artifacts = {
+            "JSONStream": {"status": "ok", "registry_purl": "pkg:npm/jsonstream@1.3.5"},
+            "requests": {"status": "ok", "registry_purl": "pkg:pypi/requests@2.32.3"},
+            "left-pad": {"status": "ok", "registry_purl": "pkg:npm/left-pad@1.3.0"},
+            "docopt": {"status": "unavailable", "reason": "No wheel"},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({"projects": [npm_key]}))
+            out_dir = tmp_path / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(
+                    json.dumps({
+                        "artifacts": [
+                            {"purl": "pkg:npm/JSONStream@1.3.5"},
+                            {"purl": "pkg:pypi/requests@2.32.3"},
+                        ]
+                    })
+                )
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}))
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "artifact_metadata", side_effect=lambda http, pkg_key, dst: artifacts[pkg_key["name"]]), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            saved = pilot.read_json(out_dir / "dataset.json")
+
+        self.assertIs(saved["packages"]["pkg:npm/jsonstream@1.3.5"]["syft_observed"], True)
+        self.assertIs(saved["packages"]["pkg:pypi/requests@2.32.3"]["syft_observed"], True)
+        self.assertIs(saved["packages"]["pkg:npm/left-pad@1.3.0"]["syft_observed"], False)
+        self.assertIsNone(saved["packages"]["pkg:pypi/docopt@0.6.2"]["syft_observed"])
+
+    def test_canonical_syft_purl_normalizes_npm_casing_only(self):
+        self.assertEqual(pilot.canonical_syft_purl("pkg:npm/JSONStream@1.3.5"), "pkg:npm/jsonstream@1.3.5")
+        self.assertEqual(
+            pilot.canonical_syft_purl("pkg:npm/%40Scope/Package-Name@1.0%2Bbuild?vcs_url=https://example.com"),
+            "pkg:npm/%40scope/package-name@1.0%2Bbuild",
+        )
+        self.assertEqual(
+            pilot.canonical_syft_purl("pkg:npm/@Scope/Package-Name@1.0.0"),
+            "pkg:npm/%40scope/package-name@1.0.0",
+        )
+        self.assertEqual(pilot.canonical_syft_purl("pkg:pypi/Requests@2.32.3"), "pkg:pypi/Requests@2.32.3")
 
     def test_conflicting_repository_metadata_stays_ambiguous(self):
         response = {"status": "ok", "data": {"relatedProjects": [
@@ -642,9 +729,13 @@ class ScorecardCasingRecovery(unittest.TestCase):
         return {"url": url, "http_status": http_status, "error": None if http_status == 200 else f"HTTP {http_status}",
                 "collected_at": "2026-12-08T00:00:00Z", "sha256": "abc"}
 
-    def ok_scorecard(self, url, score=2.1, checks=None):
-        return {"status": "ok", "evidence": self.evidence(url, 200),
-                "data": {"score": score, "checks": checks or [{"name": "Maintained", "score": 0}]}}
+    def ok_scorecard(self, url, score=2.1, checks=None, date=None, repo=None):
+        data = {"score": score, "checks": checks or [{"name": "Maintained", "score": 0}]}
+        if date is not None:
+            data["date"] = date
+        if repo is not None:
+            data["repo"] = {"name": repo} if isinstance(repo, str) else repo
+        return {"status": "ok", "evidence": self.evidence(url, 200), "data": data}
 
     def not_found(self, url):
         return {"status": "not_found", "evidence": self.evidence(url, 404), "data": None}
@@ -652,16 +743,26 @@ class ScorecardCasingRecovery(unittest.TestCase):
     def test_lowercase_lookup_succeeds_without_recovery(self):
         repo = "github.com/expressjs/express"
         sc_url = pilot.scorecard_url(repo)
-        http = MockHTTP({sc_url: self.ok_scorecard(sc_url, score=8.9)})
+        gp_url = pilot.project_url(repo)
+        http = MockHTTP({
+            sc_url: self.ok_scorecard(sc_url, score=8.9, date="2026-12-01", repo=repo),
+            gp_url: {
+                "status": "ok",
+                "evidence": self.evidence(gp_url, 200),
+                "data": {"scorecard": {"repository": {"name": repo}}},
+            },
+        })
         result = pilot.fetch_scorecard(http, repo)
 
-        self.assertEqual(http.calls, [sc_url])
+        self.assertEqual(http.calls, [sc_url, gp_url])
         self.assertEqual(result["status"], "ok")
         self.assertEqual(pilot.scorecard_value(result), 8.9)
-        self.assertFalse(result["casing_recovery"]["attempted"])
+        self.assertTrue(result["casing_recovery"]["attempted"])
         self.assertFalse(result["casing_recovery"]["retry_attempted"])
-        self.assertIsNone(result["casing_recovery"]["get_project_status"])
-        self.assertIsNone(result["casing_recovery"]["original_repository"])
+        self.assertEqual(result["casing_recovery"]["selected"], "initial")
+        self.assertEqual(result["casing_recovery"]["selection_reason"], "canonical_repository_identical")
+        self.assertEqual(result["casing_recovery"]["get_project_status"], "ok")
+        self.assertEqual(result["casing_recovery"]["original_repository"], repo)
         self.assertIsNone(result["casing_recovery"]["retry_result"])
 
     def test_lowercase_404_recovers_with_original_casing_and_ignores_get_project_score(self):
@@ -859,6 +960,182 @@ class ScorecardCasingRecovery(unittest.TestCase):
             self.assertFalse(result["casing_recovery"]["retry_attempted"])
             self.assertEqual(result["casing_recovery"]["original_repository"], expected_orig)
             self.assertIsNone(result["casing_recovery"]["retry_result"])
+
+    def test_stale_lowercase_ok_recovers_newer_canonical_result(self):
+        repo = "github.com/microsoft/tslib"
+        canonical_repo = "github.com/Microsoft/tslib"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        sc_canon = pilot.scorecard_url(canonical_repo)
+        http = MockHTTP({
+            sc_lower: self.ok_scorecard(sc_lower, score=3.5, date="2024-01-15", repo=repo),
+            gp_url: {
+                "status": "ok",
+                "evidence": self.evidence(gp_url, 200),
+                "data": {"scorecard": {"repository": {"name": canonical_repo}}},
+            },
+            sc_canon: self.ok_scorecard(
+                sc_canon,
+                score=8.2,
+                date="2026-11-30",
+                repo=canonical_repo,
+                checks=[{"name": "Maintained", "score": 10}],
+            ),
+        })
+
+        result = pilot.fetch_scorecard(http, repo)
+        self.assertEqual(http.calls, [sc_lower, gp_url, sc_canon])
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(pilot.scorecard_value(result), 8.2)
+        self.assertEqual(result["evidence"]["url"], sc_canon)
+        recovery = result["casing_recovery"]
+        self.assertTrue(recovery["attempted"])
+        self.assertTrue(recovery["retry_attempted"])
+        self.assertEqual(recovery["selected"], "retry")
+        self.assertEqual(recovery["selection_reason"], "canonical_result_newer")
+        self.assertEqual(recovery["original_repository"], canonical_repo)
+        self.assertEqual(recovery["initial_result"]["score"], 3.5)
+        self.assertEqual(recovery["initial_result"]["date"], "2024-01-15")
+        self.assertEqual(recovery["initial_result"]["repository"], repo)
+        self.assertEqual(recovery["initial_result"]["evidence"]["url"], sc_lower)
+        self.assertEqual(recovery["retry_result"]["score"], 8.2)
+        self.assertEqual(recovery["retry_result"]["date"], "2026-11-30")
+        self.assertEqual(recovery["retry_result"]["repository"], canonical_repo)
+        self.assertEqual(recovery["retry_result"]["evidence"]["url"], sc_canon)
+
+    def test_current_or_newer_lowercase_ok_keeps_initial_when_canonical_is_not_newer(self):
+        repo = "github.com/qix-/color"
+        canonical_repo = "github.com/Qix-/color"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        sc_canon = pilot.scorecard_url(canonical_repo)
+        for canon_date in ("2025-05-01", "2026-12-01"):
+            http = MockHTTP({
+                sc_lower: self.ok_scorecard(sc_lower, score=7.4, date="2026-12-01", repo=repo),
+                gp_url: {
+                    "status": "ok",
+                    "evidence": self.evidence(gp_url, 200),
+                    "data": {"scorecard": {"repository": {"name": canonical_repo}}},
+                },
+                sc_canon: self.ok_scorecard(sc_canon, score=4.0, date=canon_date, repo=canonical_repo),
+            })
+            result = pilot.fetch_scorecard(http, repo)
+            self.assertEqual(http.calls, [sc_lower, gp_url, sc_canon])
+            self.assertEqual(pilot.scorecard_value(result), 7.4)
+            self.assertEqual(result["evidence"]["url"], sc_lower)
+            self.assertEqual(result["casing_recovery"]["selected"], "initial")
+            self.assertEqual(result["casing_recovery"]["selection_reason"], "initial_result_current_or_newer")
+            self.assertEqual(result["casing_recovery"]["retry_result"]["score"], 4.0)
+
+    def test_canonical_retry_validation_rejects_mismatch_malformed_or_failed_responses(self):
+        repo = "github.com/reactivex/rxjs"
+        canonical_repo = "github.com/ReactiveX/RxJS"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        sc_canon = pilot.scorecard_url(canonical_repo)
+        cases = [
+            (
+                self.ok_scorecard(sc_canon, score=9.5, date="2026-12-01", repo="github.com/other/rxjs"),
+                "canonical_retry_repository_mismatch",
+            ),
+            (
+                self.ok_scorecard(sc_canon, score=9.5, date="not-a-date", repo=canonical_repo),
+                "canonical_result_undated",
+            ),
+            (
+                {"status": "ok", "evidence": self.evidence(sc_canon, 200), "data": {"score": 9.5, "date": "2026-12-01", "checks": "bad"}},
+                "canonical_retry_invalid_checks",
+            ),
+            (
+                {"status": "ok", "evidence": self.evidence(sc_canon, 200), "data": {"score": 9.5, "date": "2026-12-01", "checks": [{"score": 5}]}},
+                "canonical_retry_invalid_checks",
+            ),
+            (
+                self.not_found(sc_canon),
+                "canonical_retry_status_not_found",
+            ),
+            (
+                {"status": "error", "evidence": self.evidence(sc_canon, 503), "data": None},
+                "canonical_retry_status_error",
+            ),
+        ]
+        for retry_payload, expected_reason in cases:
+            http = MockHTTP({
+                sc_lower: self.ok_scorecard(sc_lower, score=6.1, date="2024-02-01", repo=repo),
+                gp_url: {
+                    "status": "ok",
+                    "evidence": self.evidence(gp_url, 200),
+                    "data": {"scorecard": {"repository": {"name": canonical_repo}}},
+                },
+                sc_canon: retry_payload,
+            })
+            result = pilot.fetch_scorecard(http, repo)
+            self.assertEqual(pilot.scorecard_value(result), 6.1)
+            self.assertEqual(result["evidence"]["url"], sc_lower)
+            self.assertEqual(result["casing_recovery"]["selected"], "initial")
+            self.assertEqual(result["casing_recovery"]["selection_reason"], expected_reason)
+
+    def test_ok_initial_with_unavailable_get_project_preserves_initial_without_retry(self):
+        repo = "github.com/microsoft/tslib"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        for gp_payload in (
+            {"status": "error", "evidence": self.evidence(gp_url, 503), "data": None},
+            {"status": "ok", "evidence": self.evidence(gp_url, 200), "data": {"scorecard": {}}},
+        ):
+            http = MockHTTP({
+                sc_lower: self.ok_scorecard(sc_lower, score=6.5, date="2024-02-01", repo=repo),
+                gp_url: gp_payload,
+            })
+            result = pilot.fetch_scorecard(http, repo)
+            self.assertEqual(http.calls, [sc_lower, gp_url])
+            self.assertEqual(pilot.scorecard_value(result), 6.5)
+            self.assertFalse(result["casing_recovery"]["retry_attempted"])
+            self.assertEqual(result["casing_recovery"]["selected"], "initial")
+            self.assertEqual(result["casing_recovery"]["selection_reason"], "canonical_repository_unavailable")
+
+    def test_fetch_scorecard_reuses_cached_http_responses_without_refetching(self):
+        repo = "github.com/microsoft/tslib"
+        canonical_repo = "github.com/Microsoft/tslib"
+        sc_lower = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        sc_canon = pilot.scorecard_url(canonical_repo)
+        bodies = {
+            sc_lower: json.dumps({"score": 3.5, "date": "2024-01-15", "repo": {"name": repo}, "checks": []}).encode(),
+            gp_url: json.dumps({"scorecard": {"repository": {"name": canonical_repo}}}).encode(),
+            sc_canon: json.dumps({"score": 8.2, "date": "2026-11-30", "repo": {"name": canonical_repo}, "checks": []}).encode(),
+        }
+        calls = []
+
+        class FakeResponse:
+            def __init__(self, body):
+                self.status = 200
+                self._body = body
+
+            def read(self, limit=None):
+                return self._body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def fake_urlopen(request, timeout=30):
+            calls.append(request.full_url)
+            return FakeResponse(bodies[request.full_url])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            raw_dir = Path(tmp) / "raw"
+            with patch.object(pilot, "urlopen", side_effect=fake_urlopen):
+                first = pilot.fetch_scorecard(pilot.HTTP(raw_dir), repo)
+            self.assertEqual(calls, [sc_lower, gp_url, sc_canon])
+            with patch.object(pilot, "urlopen", side_effect=AssertionError("unexpected upstream fetch")):
+                second = pilot.fetch_scorecard(pilot.HTTP(raw_dir), repo)
+
+        self.assertEqual(first, second)
+        self.assertEqual(pilot.scorecard_value(second), 8.2)
+        self.assertEqual(second["casing_recovery"]["selection_reason"], "canonical_result_newer")
 
 
 class EncodingAndLineEndings(unittest.TestCase):

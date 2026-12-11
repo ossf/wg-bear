@@ -104,10 +104,16 @@ class HTTP:
         data_path = self.root / (key + ".body")
         if meta_path.exists():
             meta = read_json(meta_path)
-            data = data_path.read_bytes()
-            if digest(data) != meta["sha256"]:
-                raise ValueError(f"Cached response checksum mismatch: {data_path}")
-            return data, meta
+            status = meta.get("http_status")
+            transient = meta.get("error") is not None and (
+                status is None or status == 429 or status >= 500
+            )
+            if not transient:
+                data = data_path.read_bytes()
+                if digest(data) != meta["sha256"]:
+                    raise ValueError(f"Cached response checksum mismatch: {data_path}")
+                return data, meta
+            # A transient failure (network error, 429, 5xx) is retried on resume.
         headers = {"User-Agent": f"bear-inherited-risk-pilot/{VERSION}", "Accept": "application/json"}
         if body is not None:
             headers["Content-Type"] = "application/json"

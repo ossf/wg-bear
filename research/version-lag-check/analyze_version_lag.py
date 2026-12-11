@@ -54,16 +54,28 @@ DEFAULT_SEEDS: list[tuple[str, str]] = [
 
 _REPO_RE = re.compile(r"^(?:https?://)?(?P<host>[^/]+)/(?P<owner>[^/]+)/(?P<repo>[^/#?]+)")
 _OSV_ECO = {"NPM": "npm", "PYPI": "PyPI"}
+MAX_OSV_PAGES = 10
 
 
-def parse_semver_major(version: str) -> int | None:
-    """Extract leading major integer from a version string, if present."""
+def parse_semver_major(version: str, ecosystem: str = "") -> int | None:
+    """Extract leading major integer when the version follows SemVer/PEP-440 major.minor style.
+
+    Returns None for PEP 440 epochs (e.g. `1!2.0.0`) or 4-digit CalVer years
+    (e.g. `2024.8.30`) so non-SemVer schemes are not miscounted as major lag.
+    """
     cleaned = version.strip().lstrip("v")
     if not cleaned:
         return None
+    if ecosystem.upper() == "PYPI" and "!" in cleaned:
+        return None
     head = cleaned.split(".", 1)[0]
     digits = "".join(ch for ch in head if ch.isdigit())
-    return int(digits) if digits else None
+    if not digits:
+        return None
+    major = int(digits)
+    if major >= 1900:
+        return None
+    return major
 
 
 def normalize_repo_id(raw: str | None) -> str | None:
@@ -233,9 +245,17 @@ def collect_snapshot(seeds: list[tuple[str, str]] | None = None, workers: int = 
     for d in dep_list:
         d["latest_version"] = latest_map.get((d["ecosystem"], d["name"]))
 
-    # Query OSV in batches of 100
+    # Query OSV in batches of 100, following per-query next_page_token and
+    # preserving explicit error/incomplete status instead of defaulting to [].
     for i in range(0, len(dep_list), 100):
-        chunk = dep_list[i : i + 100]
+        chunk = [d for d in dep_list[i : i + 100] if d["ecosystem"] in _OSV_ECO]
+        for d in dep_list[i : i + 100]:
+            if d["ecosystem"] not in _OSV_ECO:
+                d["osv_status"] = "unsupported"
+                d["vulns"] = None
+        if not chunk:
+            continue
+
         body = {
             "queries": [
                 {
@@ -243,14 +263,48 @@ def collect_snapshot(seeds: list[tuple[str, str]] | None = None, workers: int = 
                     "package": {"name": d["name"], "ecosystem": _OSV_ECO[d["ecosystem"]]},
                 }
                 for d in chunk
-                if d["ecosystem"] in _OSV_ECO
             ]
         }
         res = _http_json("https://api.osv.dev/v1/querybatch", payload=body)
-        entries = res.get("results", []) if res else []
-        for idx, d in enumerate(chunk):
-            entry = entries[idx] if idx < len(entries) else {}
-            d["vulns"] = sorted({v["id"] for v in entry.get("vulns", []) if "id" in v})
+        entries = res.get("results") if isinstance(res, dict) else None
+        if not isinstance(entries, list) or len(entries) != len(chunk):
+            for d in chunk:
+                d["osv_status"] = "error"
+                d["vulns"] = None
+            continue
+
+        for d, entry in zip(chunk, entries):
+            if not isinstance(entry, dict):
+                d["osv_status"] = "error"
+                d["vulns"] = None
+                continue
+            vuln_ids = {v["id"] for v in entry.get("vulns", []) if isinstance(v, dict) and "id" in v}
+            token = entry.get("next_page_token")
+            status = "ok"
+            pages = 1
+            while token:
+                if pages >= MAX_OSV_PAGES:
+                    status = "incomplete"
+                    break
+                page = _http_json(
+                    "https://api.osv.dev/v1/query",
+                    payload={
+                        "version": d["version"],
+                        "package": {"name": d["name"], "ecosystem": _OSV_ECO[d["ecosystem"]]},
+                        "page_token": token,
+                    },
+                )
+                if not isinstance(page, dict):
+                    status = "incomplete"
+                    break
+                vuln_ids.update(
+                    v["id"] for v in page.get("vulns", []) if isinstance(v, dict) and "id" in v
+                )
+                token = page.get("next_page_token")
+                pages += 1
+
+            d["osv_status"] = status
+            d["vulns"] = sorted(vuln_ids) if status == "ok" else None
 
     return {
         "schema_version": 1,
@@ -297,12 +351,13 @@ def analyze_snapshot(snapshot: dict) -> dict:
                 "age_ge_3y": 0,
                 "age_ge_5y": 0,
                 "osv_hits": 0,
+                "osv_unknown": 0,
             },
         )
         latest = dep.get("latest_version")
         is_outdated = bool(latest and latest != dep["version"])
-        cur_maj = parse_semver_major(dep["version"])
-        lat_maj = parse_semver_major(latest) if latest else None
+        cur_maj = parse_semver_major(dep["version"], eco)
+        lat_maj = parse_semver_major(latest, eco) if latest else None
         major_lag = (
             lat_maj - cur_maj
             if (cur_maj is not None and lat_maj is not None and lat_maj > cur_maj)
@@ -316,7 +371,9 @@ def analyze_snapshot(snapshot: dict) -> dict:
 
         sc_score = dep.get("scorecard_score")
         sc_maint = dep.get("maintained_score")
-        vulns = dep.get("vulns", [])
+        vulns = dep.get("vulns")
+        osv_status = dep.get("osv_status") or ("ok" if isinstance(vulns, list) else "unknown")
+        osv_ok = osv_status == "ok" and isinstance(vulns, list)
 
         bucket["unique_deps"] += 1
         if sc_score is not None:
@@ -331,7 +388,9 @@ def analyze_snapshot(snapshot: dict) -> dict:
             bucket["age_ge_3y"] += 1
         if age_years is not None and age_years >= 5.0:
             bucket["age_ge_5y"] += 1
-        if vulns:
+        if not osv_ok:
+            bucket["osv_unknown"] += 1
+        elif vulns:
             bucket["osv_hits"] += 1
 
         records.append(
@@ -345,7 +404,8 @@ def analyze_snapshot(snapshot: dict) -> dict:
                 "age_years": age_years,
                 "scorecard_score": sc_score,
                 "maintained_score": sc_maint,
-                "vulns": vulns,
+                "osv_status": osv_status,
+                "vulns": vulns if osv_ok else None,
                 "roots": sorted(dep_to_roots[dep_id]),
             }
         )
@@ -355,7 +415,8 @@ def analyze_snapshot(snapshot: dict) -> dict:
     stale_high_maint = [
         r for r in stale_3y if r["maintained_score"] is not None and r["maintained_score"] >= 8
     ]
-    osv_rows = [r for r in records if r["vulns"]]
+    osv_rows = [r for r in records if r["osv_status"] == "ok" and r["vulns"]]
+    osv_unknown_count = sum(1 for r in records if r["osv_status"] != "ok")
 
     return {
         "collected_at": snapshot["collected_at"],
@@ -367,6 +428,7 @@ def analyze_snapshot(snapshot: dict) -> dict:
         "stale_ge_5y": len(stale_5y),
         "stale_ge_3y_with_maintained_ge_8": len(stale_high_maint),
         "osv_vulnerable_count": len(osv_rows),
+        "osv_unknown_count": osv_unknown_count,
         "osv_outdated_count": sum(1 for r in osv_rows if r["is_outdated"]),
         "osv_major_behind_count": sum(1 for r in osv_rows if r["major_behind"] > 0),
         "osv_head_scorecard_ge_5": sum(
@@ -382,13 +444,13 @@ def format_report(summary: dict) -> str:
         f"Collected at: {summary['collected_at']}",
         f"Resolved roots: {summary['roots_resolved']} | Unique deps: {summary['unique_dependencies']} | Edges: {summary['total_edges']}",
         "",
-        "Ecosystem | Roots | Unique Deps | Scorecard < 5.0 | Outdated | Major Behind | Age >= 3y | OSV Hits",
+        "Ecosystem | Roots | Unique Deps | Scorecard < 5.0 | Outdated | Major Behind | Age >= 3y | OSV Hits | OSV Unknown",
     ]
     for eco, s in sorted(summary["by_ecosystem"].items()):
         lines.append(
             f"{eco} | {s['roots']} | {s['unique_deps']} | "
             f"{s['scorecard_below_5']}/{s['scored_deps']} | {s['outdated']} | "
-            f"{s['major_behind']} | {s['age_ge_3y']} | {s['osv_hits']}"
+            f"{s['major_behind']} | {s['age_ge_3y']} | {s['osv_hits']} | {s['osv_unknown']}"
         )
     lines.extend(
         [
@@ -398,7 +460,8 @@ def format_report(summary: dict) -> str:
             f"OSV vulnerable versions: {summary['osv_vulnerable_count']} "
             f"(outdated={summary['osv_outdated_count']}, "
             f"major_behind={summary['osv_major_behind_count']}, "
-            f"HEAD Scorecard>=5.0={summary['osv_head_scorecard_ge_5']})",
+            f"HEAD Scorecard>=5.0={summary['osv_head_scorecard_ge_5']}, "
+            f"unknown={summary['osv_unknown_count']})",
             f"Roots with multi-version diamonds: {len(summary['multi_version_roots'])}/{summary['roots_resolved']}",
         ]
     )

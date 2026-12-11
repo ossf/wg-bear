@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import analyze_version_lag as avl
@@ -12,10 +13,56 @@ import analyze_version_lag as avl
 
 class VersionLagTest(unittest.TestCase):
     def test_parse_semver_major(self) -> None:
-        self.assertEqual(avl.parse_semver_major("15.0.3"), 15)
-        self.assertEqual(avl.parse_semver_major("v1.12.0"), 1)
-        self.assertEqual(avl.parse_semver_major("9.0.9-beta.1"), 9)
+        self.assertEqual(avl.parse_semver_major("15.0.3", "NPM"), 15)
+        self.assertEqual(avl.parse_semver_major("v1.12.0", "NPM"), 1)
+        self.assertEqual(avl.parse_semver_major("9.0.9-beta.1", "NPM"), 9)
+        self.assertEqual(avl.parse_semver_major("2.9.0.post0", "PYPI"), 2)
+        # PEP 440 epochs and CalVer years are excluded from SemVer major lag
+        self.assertIsNone(avl.parse_semver_major("1!2.0.0", "PYPI"))
+        self.assertIsNone(avl.parse_semver_major("2026.2.25", "PYPI"))
         self.assertIsNone(avl.parse_semver_major(""))
+
+    def test_collect_snapshot_handles_osv_pagination_and_errors(self) -> None:
+        def fake_http(url: str, payload: dict | None = None, timeout: float = 25.0):
+            if url.endswith("/packages/app"):
+                return {"versions": [{"versionKey": {"version": "1.0.0"}, "isDefault": True}]}
+            if url.endswith("/versions/1.0.0:dependencies"):
+                return {
+                    "nodes": [
+                        {"relation": "SELF", "versionKey": {"system": "NPM", "name": "app", "version": "1.0.0"}},
+                        {"relation": "DIRECT", "versionKey": {"system": "NPM", "name": "paged", "version": "1.0.0"}},
+                        {"relation": "DIRECT", "versionKey": {"system": "NPM", "name": "broken", "version": "1.0.0"}},
+                    ],
+                    "edges": [{"fromNode": 0, "toNode": 1}, {"fromNode": 0, "toNode": 2}],
+                }
+            if url.endswith("/packages/paged") or url.endswith("/packages/broken"):
+                return {"versions": [{"versionKey": {"version": "1.0.0"}, "isDefault": True}]}
+            if "/versions/1.0.0" in url:
+                return {"relatedProjects": [], "publishedAt": "2025-01-01T00:00:00Z"}
+            if url == "https://api.osv.dev/v1/querybatch":
+                return {
+                    "results": [
+                        {"vulns": [{"id": "GHSA-1"}], "next_page_token": "tok2"},
+                        None,
+                    ]
+                }
+            if url == "https://api.osv.dev/v1/query" and payload and payload.get("page_token") == "tok2":
+                return {"vulns": [{"id": "GHSA-2"}]}
+            return None
+
+        with mock.patch.object(avl, "_http_json", side_effect=fake_http):
+            snap = avl.collect_snapshot(seeds=[("NPM", "app")], workers=1)
+
+        paged = snap["dependencies"]["NPM:paged@1.0.0"]
+        broken = snap["dependencies"]["NPM:broken@1.0.0"]
+        self.assertEqual(paged["osv_status"], "ok")
+        self.assertEqual(paged["vulns"], ["GHSA-1", "GHSA-2"])
+        self.assertEqual(broken["osv_status"], "error")
+        self.assertIsNone(broken["vulns"])
+
+        summary = avl.analyze_snapshot(snap)
+        self.assertEqual(summary["osv_vulnerable_count"], 1)
+        self.assertEqual(summary["osv_unknown_count"], 1)
 
     def test_normalize_repo_id(self) -> None:
         self.assertEqual(

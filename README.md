@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Belonging, Empowerment, Allyship and Representation (BEAR) for Open Source Developers
 
@@ -71,3 +72,7 @@ Linux Foundation meetings involve participation by industry competitors, and it 
 ### Governance
 
 The [CHARTER.md](./CHARTER.md) outlines the scope and governance of our group activities.
+
+### Licensing
+
+BEAR-authored documentation is available under CC BY 4.0, as set out in [Section 6(b) of the charter](./CHARTER.md#6-intellectual-property-policy). Source code contributions are licensed under Apache-2.0; see [LICENSE](./LICENSE). Contributions consisting of data are licensed under CDLA-Permissive-1.0, as specified in the charter. See [LICENSE-CC-BY-4.0](./LICENSE-CC-BY-4.0) for the documentation license notice. Third-party source material retains any separate license terms that apply to it.

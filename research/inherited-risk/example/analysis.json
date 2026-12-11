@@ -332,6 +332,7 @@
       "eligible_roots_with_unknown_osv_results": 0,
       "good_at_least": 6,
       "low_below": 3,
+      "partial_graph_roots": 0,
       "roots_with_observed_signal": 1,
       "unavailable_graph_roots": 0
     },
@@ -341,6 +342,7 @@
       "eligible_roots_with_unknown_osv_results": 0,
       "good_at_least": 6,
       "low_below": 5,
+      "partial_graph_roots": 0,
       "roots_with_observed_signal": 1,
       "unavailable_graph_roots": 0
     },
@@ -350,6 +352,7 @@
       "eligible_roots_with_unknown_osv_results": 0,
       "good_at_least": 7,
       "low_below": 3,
+      "partial_graph_roots": 0,
       "roots_with_observed_signal": 1,
       "unavailable_graph_roots": 0
     },
@@ -359,6 +362,7 @@
       "eligible_roots_with_unknown_osv_results": 0,
       "good_at_least": 7,
       "low_below": 5,
+      "partial_graph_roots": 0,
       "roots_with_observed_signal": 1,
       "unavailable_graph_roots": 0
     },
@@ -368,6 +372,7 @@
       "eligible_roots_with_unknown_osv_results": 0,
       "good_at_least": 8,
       "low_below": 3,
+      "partial_graph_roots": 0,
       "roots_with_observed_signal": 1,
       "unavailable_graph_roots": 0
     },
@@ -377,6 +382,7 @@
       "eligible_roots_with_unknown_osv_results": 0,
       "good_at_least": 8,
       "low_below": 5,
+      "partial_graph_roots": 0,
       "roots_with_observed_signal": 1,
       "unavailable_graph_roots": 0
     }

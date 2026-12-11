@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline regression cases for mistakes that would change research conclusions."""
+import copy
 import hashlib
 import io
 import json
@@ -247,6 +248,164 @@ class Graphs(unittest.TestCase):
         data["nodes"][1]["errors"] = ["unresolved"]
         self.assertEqual(pilot.normalize_graph(data, key("root"))["status"], "partial")
 
+    def test_malformed_and_missing_graph_fields_raise_value_error(self):
+        bad_payloads = [
+            [],
+            None,
+            {"nodes": [], "edges": []},
+            {"edges": []},
+            {"nodes": "bad", "edges": []},
+            {"nodes": [{"relation": "SELF"}]},
+            {"nodes": [{"versionKey": {"system": "UNKNOWN", "name": "a", "version": "1.0"}, "relation": "SELF"}]},
+            {"nodes": [{"versionKey": key("root"), "relation": "SELF"}], "edges": "bad"},
+            {"nodes": [{"versionKey": key("root"), "relation": "SELF"}], "edges": [None]},
+        ]
+        for payload in bad_payloads:
+            with self.assertRaises(ValueError):
+                pilot.normalize_graph(payload, key("root"))
+
+    def test_collect_isolates_empty_or_malformed_graphs_without_aborting(self):
+        empty_root = key("emptyroot", "1.0")
+        malformed_root = key("malformed", "1.0")
+        missing_fields_root = key("missingfields", "1.0")
+        valid_root = key("goodroot", "1.0")
+        root_only_root = key("leafroot", "1.0")
+        dep_key = key("gooddep", "1.0")
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-11T00:00:00Z", "sha256": "abc"}
+        responses = {
+            pilot.dependency_url(empty_root) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": [], "edges": []},
+            },
+            pilot.dependency_url(malformed_root) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": ["unexpected-list"],
+            },
+            pilot.dependency_url(missing_fields_root) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": [{"relation": "SELF"}]},
+            },
+            pilot.dependency_url(valid_root) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {
+                    "nodes": [
+                        {"versionKey": valid_root, "relation": "SELF"},
+                        {"versionKey": dep_key, "relation": "DIRECT"},
+                    ],
+                    "edges": [{"fromNode": 0, "toNode": 1}],
+                },
+            },
+            pilot.dependency_url(root_only_root) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {
+                    "nodes": [{"versionKey": root_only_root, "relation": "SELF"}],
+                    "edges": [],
+                },
+            },
+            pilot.dependency_url(valid_root): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            pilot.dependency_url(dep_key): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            pilot.dependency_url(root_only_root): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            "https://api.osv.dev/v1/querybatch": {"status": "ok", "evidence": ev, "data": {"results": [{}, {}, {}]}},
+        }
+        mock_http = MockHTTP(responses)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({
+                "projects": [empty_root, malformed_root, missing_fields_root, valid_root, root_only_root]
+            }))
+            out_dir = tmp_path / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(json.dumps({"artifacts": []}))
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}))
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "unavailable", "reason": "No wheel"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            saved = pilot.read_json(out_dir / "dataset.json")
+            analysis = pilot.read_json(out_dir / "analysis.json")
+
+        statuses = {p["root"]: p["status"] for p in saved["projects"]}
+        self.assertEqual(statuses["pkg:pypi/emptyroot@1.0"], "invalid")
+        self.assertEqual(statuses["pkg:pypi/malformed@1.0"], "invalid")
+        self.assertEqual(statuses["pkg:pypi/missingfields@1.0"], "invalid")
+        self.assertEqual(statuses["pkg:pypi/goodroot@1.0"], "ok")
+        self.assertEqual(statuses["pkg:pypi/leafroot@1.0"], "ok")
+        self.assertIn("pkg:pypi/gooddep@1.0", saved["packages"])
+        by_root = {row["root"]: row for row in analysis["projects"]}
+        self.assertEqual(by_root["pkg:pypi/emptyroot@1.0"]["dependency_data_status"], "unavailable")
+        self.assertIsNone(by_root["pkg:pypi/emptyroot@1.0"]["dependencies"])
+        self.assertEqual(by_root["pkg:pypi/goodroot@1.0"]["dependencies"], 1)
+        self.assertEqual(by_root["pkg:pypi/leafroot@1.0"]["dependencies"], 0)
+
+    def test_collect_narrows_graph_exception_handling_to_value_error(self):
+        bad_root = key("badroot", "1.0")
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-11T00:00:00Z", "sha256": "abc"}
+        mock_http = MockHTTP({
+            pilot.dependency_url(bad_root) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": [], "edges": []},
+            }
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({"projects": [bad_root]}))
+            args = type("Args", (), {"sample": str(sample_path), "output": str(tmp_path / "run"), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "normalize_graph", side_effect=KeyError("unexpected internal bug")):
+                with self.assertRaises(KeyError):
+                    pilot.collect(args)
+
+    def test_collect_skips_duplicate_identical_sample_roots(self):
+        root_a = key("Requests", "1.0")
+        root_b = key("requests", "1.0")
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-11T00:00:00Z", "sha256": "abc"}
+        mock_http = MockHTTP({
+            pilot.dependency_url(root_a) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": [{"versionKey": root_b, "relation": "SELF"}], "edges": []},
+            },
+            pilot.dependency_url(root_b): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            "https://api.osv.dev/v1/querybatch": {"status": "ok", "evidence": ev, "data": {"results": [{}]}},
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({"projects": [root_a, root_b]}))
+            out_dir = tmp_path / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(json.dumps({"artifacts": []}))
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}))
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "unavailable", "reason": "No wheel"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            saved = pilot.read_json(out_dir / "dataset.json")
+
+        dep_calls = [u for u in mock_http.calls if isinstance(u, str) and u.endswith(":dependencies")]
+        self.assertEqual(len(dep_calls), 1)
+        self.assertEqual(len(saved["projects"]), 1)
+
 
 class MissingData(unittest.TestCase):
     def test_zero_score_is_valid_but_missing_and_negative_are_not(self):
@@ -262,6 +421,137 @@ class MissingData(unittest.TestCase):
     def test_truncated_paginated_and_wrong_length_results_are_unknown(self):
         for results in ([], [{"next_page_token": "more"}], [{"error": "bad"}], [{"vulns": [None]}]):
             self.assertIsNone(pilot.valid_osv_results({"status": "ok", "data": {"results": results}}, 1))
+
+    def test_osv_batch_entries_isolates_paginated_error_and_malformed_items(self):
+        # 100 entries: 99 valid (including an advisory) + 1 paginated entry.
+        entries_100 = [{} for _ in range(100)]
+        entries_100[0] = {"vulns": [{"id": "GHSA-0001"}]}
+        entries_100[50] = {"next_page_token": "page-2"}
+        parsed = pilot.osv_batch_entries({"status": "ok", "data": {"results": entries_100}}, 100)
+        self.assertEqual(len(parsed), 100)
+        self.assertEqual(parsed[0], {"vulns": [{"id": "GHSA-0001"}]})
+        self.assertEqual(parsed[99], {})
+        self.assertIsNone(parsed[50])
+
+        # Item-level error, malformed entry, and None entry do not poison sibling items.
+        mixed = [
+            {"vulns": [{"id": "CVE-2026-1"}]},
+            {"error": "rate limited"},
+            {"vulns": "invalid"},
+            None,
+            {},
+        ]
+        isolated = pilot.osv_batch_entries({"status": "ok", "data": {"results": mixed}}, 5)
+        self.assertEqual(isolated[0], {"vulns": [{"id": "CVE-2026-1"}]})
+        self.assertIsNone(isolated[1])
+        self.assertIsNone(isolated[2])
+        self.assertIsNone(isolated[3])
+        self.assertEqual(isolated[4], {})
+
+        # Wrong total length breaks positional alignment, so the batch is rejected.
+        self.assertIsNone(pilot.osv_batch_entries({"status": "ok", "data": {"results": [{}, {}]}}, 3))
+
+    def test_valid_osv_entry_rejects_falsy_errors_and_blank_vuln_ids(self):
+        self.assertTrue(pilot.valid_osv_entry({}))
+        for bad in (
+            {"error": ""},
+            {"error": 0},
+            {"error": False},
+            {"vulns": [{"id": ""}]},
+            {"vulns": [{"id": "   "}]},
+        ):
+            self.assertFalse(pilot.valid_osv_entry(bad))
+        batch = [
+            {},
+            {"error": ""},
+            {"error": 0},
+            {"vulns": [{"id": "   "}]},
+            {"vulns": [{"id": "GHSA-valid"}]},
+        ]
+        entries = pilot.osv_batch_entries({"status": "ok", "data": {"results": batch}}, 5)
+        self.assertEqual(entries[0], {})
+        self.assertIsNone(entries[1])
+        self.assertIsNone(entries[2])
+        self.assertIsNone(entries[3])
+        self.assertEqual(entries[4], {"vulns": [{"id": "GHSA-valid"}]})
+
+    def test_collect_isolates_osv_item_failures_in_100_package_batch(self):
+        root_key = key("root", "1.0")
+        nodes = [{"versionKey": root_key, "relation": "SELF"}]
+        edges = []
+        for idx in range(1, 100):
+            dep = key(f"dep{idx:03d}", "1.0")
+            nodes.append({"versionKey": dep, "relation": "DIRECT"})
+            edges.append({"fromNode": 0, "toNode": idx})
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-11T00:00:00Z", "sha256": "abc"}
+        responses = {
+            pilot.dependency_url(root_key) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": nodes, "edges": edges},
+            }
+        }
+        for node in nodes:
+            responses[pilot.dependency_url(node["versionKey"])] = {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"relatedProjects": []},
+            }
+        osv_results = [{} for _ in range(100)]
+        # Identifiers are sorted lexicographically: dep001..dep099 then root.
+        osv_results[0] = {"vulns": [{"id": "GHSA-first"}]}
+        osv_results[42] = {"next_page_token": "more-pages"}
+        osv_results[43] = {"error": "package lookup failed"}
+        osv_results[99] = {"vulns": [{"id": "GHSA-root"}]}
+
+        class OsvMockHTTP(MockHTTP):
+            def json(self, url, payload=None):
+                if url == "https://api.osv.dev/v1/querybatch":
+                    self.calls.append((url, payload))
+                    return {"status": "ok", "evidence": ev, "data": {"results": osv_results}}
+                return super().json(url, payload)
+
+        mock_http = OsvMockHTTP(responses)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({"projects": [root_key]}))
+            out_dir = tmp_path / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(json.dumps({"artifacts": []}))
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}))
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "unavailable", "reason": "No wheel"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            saved = pilot.read_json(out_dir / "dataset.json")
+
+        osv_calls = [call for call in mock_http.calls if isinstance(call, tuple) and call[0] == "https://api.osv.dev/v1/querybatch"]
+        self.assertEqual(len(osv_calls), 1)
+        sent_queries = osv_calls[0][1]["queries"]
+        self.assertEqual(len(sent_queries), 100)
+        packages = saved["packages"]
+        sorted_ids = sorted(packages)
+        self.assertEqual([query["package"]["purl"] for query in sent_queries], sorted_ids)
+        self.assertEqual(packages[sorted_ids[0]]["osv"]["status"], "ok")
+        self.assertEqual(packages[sorted_ids[0]]["osv"]["ids"], ["GHSA-first"])
+        self.assertEqual(packages[sorted_ids[42]]["osv"]["status"], "unknown")
+        self.assertIsNone(packages[sorted_ids[42]]["osv"]["ids"])
+        self.assertEqual(packages[sorted_ids[43]]["osv"]["status"], "unknown")
+        self.assertIsNone(packages[sorted_ids[43]]["osv"]["ids"])
+        self.assertEqual(packages[sorted_ids[99]]["osv"]["status"], "ok")
+        self.assertEqual(packages[sorted_ids[99]]["osv"]["ids"], ["GHSA-root"])
+        for idx in range(1, 99):
+            if idx in (42, 43):
+                continue
+            self.assertEqual(packages[sorted_ids[idx]]["osv"]["status"], "ok")
+            self.assertEqual(packages[sorted_ids[idx]]["osv"]["ids"], [])
 
     def test_invalid_json_is_not_a_success(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -622,6 +912,237 @@ class Analysis(unittest.TestCase):
                 "syft_observed": None,
             })
         )
+
+    def test_scorecard_checks_null_missing_empty_and_malformed_do_not_crash(self):
+        for card_data in (
+            {"score": 8.0, "checks": None},
+            {"score": 8.0},
+            {"score": 8.0, "checks": []},
+            {"score": 8.0, "checks": "bad"},
+            {"score": 8.0, "checks": [None, {"score": 5}, {"name": 123, "score": 5}, {"name": "SAST", "score": "bad"}]},
+            None,
+        ):
+            data = self.dataset()
+            data["scorecards"]["github.com/test/root"] = {"status": "ok", "data": card_data}
+            data["scorecards"]["github.com/test/direct"] = {"status": "not_found", "data": None}
+            data["scorecards"]["github.com/test/indirect"] = {
+                "status": "ok",
+                "data": {"score": 4.0, "checks": [{"name": "Maintained", "score": 6}]},
+            }
+            with tempfile.TemporaryDirectory() as tmp:
+                result = pilot.analyze_dataset(data, tmp, 7, 5)
+            checks = result["checks_by_root_ecosystem"]["PYPI"]
+            self.assertEqual(checks["Maintained"]["assessed_repositories"], 1)
+            self.assertEqual(set(checks.keys()), {"Maintained"})
+
+    def test_threshold_sensitivity_reports_partial_and_unavailable_graph_roots(self):
+        # All roots complete.
+        complete_data = self.dataset()
+        with tempfile.TemporaryDirectory() as tmp:
+            complete = pilot.analyze_dataset(complete_data, tmp, 7, 5)
+        self.assertTrue(all(row["partial_graph_roots"] == 0 for row in complete["threshold_sensitivity"]))
+        self.assertTrue(all(row["unavailable_graph_roots"] == 0 for row in complete["threshold_sensitivity"]))
+        self.assertTrue(all(row["eligible_roots"] == 1 for row in complete["threshold_sensitivity"]))
+
+        # One complete eligible root + two partial roots + one unavailable root + one ineligible complete root.
+        mixed = self.dataset()
+        for suffix, graph_status, root_score in (
+            ("partial-one", "partial", 9.0),
+            ("partial-two", "partial", 8.5),
+            ("low-complete", "ok", 2.0),
+        ):
+            root_k = key(suffix)
+            g = pilot.normalize_graph({"nodes": [{"versionKey": root_k, "relation": "SELF"}], "edges": []}, root_k)
+            g["status"] = graph_status
+            mixed["projects"].append(g)
+            mixed["packages"][g["root"]] = {
+                "key": root_k,
+                "mapping": {"repository": f"github.com/test/{suffix}", "status": "mapped"},
+                "osv": {"status": "ok", "ids": []},
+                "artifact": {"status": "ok"},
+                "syft_observed": True,
+            }
+            mixed["scorecards"][f"github.com/test/{suffix}"] = {
+                "status": "ok",
+                "data": {"score": root_score, "checks": []},
+            }
+        mixed["projects"].append({
+            "root": "pkg:pypi/missing-root@1.0",
+            "status": "not_found",
+            "nodes": [],
+            "edges": [],
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            res = pilot.analyze_dataset(mixed, tmp, 7, 5)
+        for row in res["threshold_sensitivity"]:
+            self.assertEqual(row["partial_graph_roots"], 2)
+            self.assertEqual(row["unavailable_graph_roots"], 1)
+            self.assertEqual(row["eligible_roots"], 1)
+
+        # No eligible roots.
+        no_eligible = self.dataset()
+        no_eligible["projects"][0]["status"] = "partial"
+        with tempfile.TemporaryDirectory() as tmp:
+            res_none = pilot.analyze_dataset(no_eligible, tmp, 7, 5)
+        for row in res_none["threshold_sensitivity"]:
+            self.assertEqual(row["eligible_roots"], 0)
+            self.assertEqual(row["partial_graph_roots"], 1)
+
+    def test_shared_observed_signals_deduplicates_duplicate_roots_deterministically(self):
+        shared_dep = key("weakshared", "1.0")
+        root_a = key("alpha", "1.0")
+        root_b = key("beta", "1.0")
+
+        def make_graph(rk):
+            return pilot.normalize_graph(
+                {
+                    "nodes": [{"versionKey": rk, "relation": "SELF"}, {"versionKey": shared_dep, "relation": "DIRECT"}],
+                    "edges": [{"fromNode": 0, "toNode": 1}],
+                },
+                rk,
+            )
+
+        graph_a = make_graph(root_a)
+        graph_b = make_graph(root_b)
+        base_packages = {
+            pilot.purl(root_a): {"key": root_a, "mapping": {"repository": "github.com/test/alpha", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(root_b): {"key": root_b, "mapping": {"repository": "github.com/test/beta", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(shared_dep): {"key": shared_dep, "mapping": {"repository": "github.com/test/weakshared", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+        }
+        scorecards = {
+            "github.com/test/alpha": {"status": "ok", "data": {"score": 9.0, "checks": []}},
+            "github.com/test/beta": {"status": "ok", "data": {"score": 9.0, "checks": []}},
+            "github.com/test/weakshared": {"status": "ok", "data": {"score": 1.0, "checks": []}},
+        }
+
+        # Duplicate single root must NOT create a shared signal and counts as 1 project.
+        single_dup = {"collected_at": "2026-12-11T00:00:00Z", "projects": [graph_a, copy.deepcopy(graph_a)], "packages": base_packages, "scorecards": scorecards}
+        with tempfile.TemporaryDirectory() as tmp:
+            res_single = pilot.analyze_dataset(single_dup, tmp, 7, 5)
+        self.assertEqual(res_single["shared_observed_signals"], [])
+        self.assertEqual(res_single["coverage"]["projects"], 1)
+        self.assertTrue(all(row["eligible_roots"] == 1 for row in res_single["threshold_sensitivity"]))
+        self.assertTrue(all(row["roots_with_observed_signal"] == 1 for row in res_single["threshold_sensitivity"]))
+
+        # Distinct roots + duplicates produce identical deduplicated metrics regardless of order.
+        order_one = {"collected_at": "2026-12-11T00:00:00Z", "projects": [graph_a, graph_b, copy.deepcopy(graph_a)], "packages": base_packages, "scorecards": scorecards}
+        order_two = {"collected_at": "2026-12-11T00:00:00Z", "projects": [graph_b, graph_a, copy.deepcopy(graph_b)], "packages": base_packages, "scorecards": scorecards}
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            full_one = pilot.analyze_dataset(order_one, tmp1, 7, 5)
+            full_two = pilot.analyze_dataset(order_two, tmp2, 7, 5)
+        self.assertEqual(full_one["shared_observed_signals"], full_two["shared_observed_signals"])
+        self.assertEqual(len(full_one["shared_observed_signals"]), 1)
+        self.assertEqual(full_one["shared_observed_signals"][0]["roots"], ["pkg:pypi/alpha@1.0", "pkg:pypi/beta@1.0"])
+        self.assertEqual(full_one["coverage"]["projects"], 2)
+        self.assertEqual(full_two["coverage"]["projects"], 2)
+        self.assertEqual(full_one["threshold_sensitivity"], full_two["threshold_sensitivity"])
+        self.assertTrue(all(row["eligible_roots"] == 2 for row in full_one["threshold_sensitivity"]))
+
+    def test_duplicate_roots_with_conflicting_graphs_are_reported_explicitly(self):
+        dep_a = key("depa", "1.0")
+        dep_b = key("depb", "1.0")
+        npm_mixed = key("JSONStream", "1.0.0", "NPM")
+        npm_lower = key("jsonstream", "1.0.0", "NPM")
+        graph_ok = pilot.normalize_graph(
+            {
+                "nodes": [{"versionKey": npm_mixed, "relation": "SELF"}, {"versionKey": dep_a, "relation": "DIRECT"}],
+                "edges": [{"fromNode": 0, "toNode": 1}],
+            },
+            npm_mixed,
+        )
+        graph_conflict = pilot.normalize_graph(
+            {
+                "nodes": [{"versionKey": npm_lower, "relation": "SELF"}, {"versionKey": dep_b, "relation": "DIRECT"}],
+                "edges": [{"fromNode": 0, "toNode": 1}],
+            },
+            npm_lower,
+        )
+        graph_conflict["status"] = "partial"
+        packages = {
+            pilot.purl(npm_lower): {"key": npm_mixed, "mapping": {"repository": "github.com/test/jsonstream", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(dep_a): {"key": dep_a, "mapping": {"repository": "github.com/test/depa", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(dep_b): {"key": dep_b, "mapping": {"repository": "github.com/test/depb", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+        }
+        scorecards = {
+            "github.com/test/jsonstream": {"status": "ok", "data": {"score": 9.0, "checks": []}},
+            "github.com/test/depa": {"status": "ok", "data": {"score": 1.0, "checks": []}},
+            "github.com/test/depb": {"status": "ok", "data": {"score": 1.0, "checks": []}},
+        }
+        data_ab = {"collected_at": "2026-12-11T00:00:00Z", "projects": [graph_ok, graph_conflict], "packages": packages, "scorecards": scorecards}
+        data_ba = {"collected_at": "2026-12-11T00:00:00Z", "projects": [graph_conflict, graph_ok], "packages": packages, "scorecards": scorecards}
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            res_ab = pilot.analyze_dataset(data_ab, tmp1, 7, 5)
+            res_ba = pilot.analyze_dataset(data_ba, tmp2, 7, 5)
+            report_ab = (Path(tmp1) / "report.txt").read_text(encoding="utf-8")
+        self.assertEqual(res_ab, res_ba)
+        self.assertEqual(res_ab["coverage"]["projects"], 1)
+        self.assertEqual(res_ab["coverage"]["graph_status"], {"conflicting": 1})
+        self.assertEqual(res_ab["projects"][0]["graph_status"], "conflicting")
+        self.assertEqual(res_ab["projects"][0]["dependency_data_status"], "unavailable")
+        self.assertEqual(res_ab["projects"][0]["errors"], ["Conflicting duplicate project records for root"])
+        self.assertIsNone(res_ab["projects"][0]["dependencies"])
+        self.assertIn("pkg:npm/jsonstream@1.0.0 | conflicting | 9.0 | unknown | unknown | unknown | unknown/unknown", report_ab)
+        self.assertIn("Conflicting duplicate root records are excluded from eligible metrics and marked conflicting/unknown.", report_ab)
+        self.assertTrue(all(row["eligible_roots"] == 0 for row in res_ab["threshold_sensitivity"]))
+        self.assertTrue(all(row["unavailable_graph_roots"] == 1 for row in res_ab["threshold_sensitivity"]))
+        self.assertTrue(all(row["partial_graph_roots"] == 0 for row in res_ab["threshold_sensitivity"]))
+
+        # Sorting mixed None/int depths and None edge requirements inside duplicate records never raises TypeError.
+        mixed_depths = {
+            "root": "pkg:npm/jsonstream@1.0.0",
+            "status": "partial",
+            "nodes": [
+                {"purl": "pkg:npm/jsonstream@1.0.0", "depth": 0},
+                {"purl": "pkg:npm/JSONStream@1.0.0", "depth": None},
+                {"purl": None, "depth": 1},
+            ],
+            "edges": [{"from": "pkg:npm/jsonstream@1.0.0", "to": None, "requirement": None}],
+            "errors": [],
+        }
+        deduped = pilot.deduplicate_project_graphs([mixed_depths, copy.deepcopy(mixed_depths)])
+        self.assertEqual(len(deduped), 1)
+        self.assertEqual(deduped[0]["status"], "partial")
+
+    def test_export_handles_scorecard_check_without_score(self):
+        graph = pilot.normalize_graph({"nodes": [{"versionKey": key("root"), "relation": "SELF"}], "edges": []}, key("root"))
+        dataset = {
+            "schema_version": 1,
+            "collector_version": pilot.VERSION,
+            "collected_at": "2026-12-11T00:00:00Z",
+            "projects": [graph],
+            "packages": {
+                "pkg:pypi/root@1.0": {
+                    "key": key("root"),
+                    "mapping": {"repository": "github.com/test/root", "status": "mapped"},
+                    "metadata": {"status": "ok", "data": {"extra": True}},
+                    "osv": {"status": "ok", "ids": [], "evidence": {"request": {"queries": []}}},
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                }
+            },
+            "scorecards": {
+                "github.com/test/root": {
+                    "status": "ok",
+                    "data": {
+                        "score": 8.0,
+                        "checks": [{"name": "Maintained"}, {"name": "SAST", "score": 8}],
+                    },
+                }
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "run"
+            out_dir = Path(tmp) / "export"
+            pilot.write_json(run_dir / "dataset.json", dataset)
+            with patch.object(sys, "argv", ["pilot.py", "export", "--run", str(run_dir), "--output", str(out_dir)]):
+                pilot.main()
+            exported = pilot.read_json(out_dir / "dataset.json")
+            analysis = pilot.read_json(out_dir / "analysis.json")
+        self.assertEqual(
+            exported["scorecards"]["github.com/test/root"]["data"]["checks"],
+            [{"name": "Maintained", "score": None}, {"name": "SAST", "score": 8}],
+        )
+        self.assertEqual(set(analysis["checks_by_root_ecosystem"]["PYPI"].keys()), {"SAST"})
 
 
 class NpmArchiveRoots(unittest.TestCase):

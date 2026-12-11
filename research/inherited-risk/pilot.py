@@ -159,23 +159,43 @@ def dependency_url(key):
 
 def normalize_graph(data, root):
     """Validate indices and compute shortest observed distance, including cyclic graphs."""
+    if not isinstance(data, dict):
+        raise ValueError("Dependency response must be a JSON object")
     nodes = data.get("nodes", [])
-    if not nodes:
+    if not isinstance(nodes, list) or not nodes:
         raise ValueError("Dependency response has no nodes")
+    for node in nodes:
+        if not isinstance(node, dict) or not isinstance(node.get("versionKey"), dict):
+            raise ValueError("Malformed dependency node")
+        vkey = node["versionKey"]
+        if (
+            vkey.get("system") not in SYSTEMS
+            or not isinstance(vkey.get("name"), str)
+            or not vkey["name"]
+            or not isinstance(vkey.get("version"), str)
+            or not vkey["version"]
+        ):
+            raise ValueError("Malformed dependency node versionKey")
     self_nodes = [i for i, node in enumerate(nodes) if node.get("relation") == "SELF"]
     if len(self_nodes) != 1 or purl(nodes[self_nodes[0]]["versionKey"]) != purl(root):
         raise ValueError("Dependency response SELF node does not match the requested version")
     identifiers = [purl(node["versionKey"]) for node in nodes]
     if len(set(identifiers)) != len(identifiers):
         raise ValueError("Duplicate package-version nodes in dependency graph")
+    edges_raw = data.get("edges", [])
+    if not isinstance(edges_raw, list):
+        raise ValueError("Malformed dependency edges")
     adjacency = [[] for _ in nodes]
     edges = []
-    for edge in data.get("edges", []):
+    for edge in edges_raw:
+        if not isinstance(edge, dict):
+            raise ValueError("Malformed dependency edge")
         a, b = edge.get("fromNode"), edge.get("toNode")
         if any(type(i) is not int or i < 0 or i >= len(nodes) for i in (a, b)):
             raise ValueError("Dependency edge references an invalid node index")
         adjacency[a].append(b)
-        edges.append({"from": identifiers[a], "to": identifiers[b], "requirement": edge.get("requirement", "")})
+        req = edge.get("requirement", "")
+        edges.append({"from": identifiers[a], "to": identifiers[b], "requirement": req if isinstance(req, str) else ""})
     depths, queue = {self_nodes[0]: 0}, deque([self_nodes[0]])
     while queue:
         index = queue.popleft()
@@ -183,7 +203,7 @@ def normalize_graph(data, root):
             if child not in depths:
                 depths[child] = depths[index] + 1
                 queue.append(child)
-    errors = [data["error"]] if data.get("error") else []
+    errors = [str(data["error"])] if data.get("error") else []
     errors += [f"{identifiers[i]}: {node['errors']}" for i, node in enumerate(nodes) if node.get("errors")]
     if len(depths) != len(nodes):
         errors.append("Some returned nodes are unreachable from the root")
@@ -405,19 +425,56 @@ def fetch_scorecard(http, repo):
     }
 
 
-def valid_osv_results(response, expected):
-    if response["status"] != "ok" or not isinstance(response["data"], dict):
+def valid_osv_entry(result):
+    """Return True if a single OSV batch result entry is complete and well-formed."""
+    if not isinstance(result, dict):
+        return False
+    if ("error" in result and result["error"] is not None) or result.get("next_page_token"):
+        return False  # Unknown until every page is obtained; never report these as clean.
+    if "vulns" in result and (
+        not isinstance(result["vulns"], list)
+        or any(
+            not isinstance(v, dict)
+            or not isinstance(v.get("id"), str)
+            or not v["id"].strip()
+            for v in result["vulns"]
+        )
+    ):
+        return False
+    return True
+
+
+def osv_batch_entries(response, expected):
+    """Validate an OSV batch response per entry, preserving valid items when length matches."""
+    if response.get("status") != "ok" or not isinstance(response.get("data"), dict):
         return None
     results = response["data"].get("results")
     if not isinstance(results, list) or len(results) != expected:
         return None
-    for result in results:
-        if not isinstance(result, dict) or result.get("error") or result.get("next_page_token"):
-            return None  # Unknown until every page is obtained; never report these as clean.
-        if "vulns" in result and (not isinstance(result["vulns"], list) or
-                any(not isinstance(v, dict) or not isinstance(v.get("id"), str) for v in result["vulns"])):
-            return None
-    return results
+    return [result if valid_osv_entry(result) else None for result in results]
+
+
+def valid_osv_results(response, expected):
+    entries = osv_batch_entries(response, expected)
+    if entries is None or any(entry is None for entry in entries):
+        return None
+    return entries
+
+
+def scorecard_checks(response):
+    """Return well-formed Scorecard check entries from an ok response, or an empty list."""
+    if not isinstance(response, dict) or response.get("status") != "ok":
+        return []
+    data = response.get("data")
+    if not isinstance(data, dict):
+        return []
+    checks = data.get("checks")
+    if not isinstance(checks, list):
+        return []
+    return [
+        check for check in checks
+        if isinstance(check, dict) and isinstance(check.get("name"), str)
+    ]
 
 
 def artifact_metadata(http, key, destination):
@@ -505,14 +562,25 @@ def collect(args):
     http = HTTP(root / "raw")
     sample = read_json(args.sample)
     projects, keys = [], {}
+    seen_collection_keys = set()
     for project in sample["projects"]:
-        print(f"Collecting graph: {purl(project)}", flush=True)
+        root_purl = purl(project)
+        collection_key = (dependency_url(project), root_purl)
+        if collection_key in seen_collection_keys:
+            continue
+        seen_collection_keys.add(collection_key)
+        print(f"Collecting graph: {root_purl}", flush=True)
         response = http.json(dependency_url(project) + ":dependencies")
         if response["status"] != "ok":
             projects.append({"root": purl(project), "status": response["status"], "nodes": [], "edges": [],
                              "errors": ["Dependency graph unavailable"], "evidence": response["evidence"]})
             continue
-        graph = normalize_graph(response["data"], project)
+        try:
+            graph = normalize_graph(response["data"], project)
+        except ValueError as exc:
+            projects.append({"root": purl(project), "status": "invalid", "nodes": [], "edges": [],
+                             "errors": [str(exc)], "evidence": response["evidence"]})
+            continue
         graph["evidence"] = response["evidence"]
         projects.append(graph)
         for node in graph["nodes"]:
@@ -539,11 +607,14 @@ def collect(args):
     for offset in range(0, len(identifiers), 100):
         batch = identifiers[offset:offset + 100]
         response = http.json("https://api.osv.dev/v1/querybatch", {"queries": [{"package": {"purl": identifier}} for identifier in batch]})
-        results = valid_osv_results(response, len(batch))
+        entries = osv_batch_entries(response, len(batch))
         for index, identifier in enumerate(batch):
-            packages[identifier]["osv"] = {"status": "ok" if results is not None else "unknown",
-                "ids": sorted({v["id"] for v in results[index].get("vulns", [])}) if results is not None else None,
-                "evidence": response["evidence"]}
+            entry = None if entries is None else entries[index]
+            packages[identifier]["osv"] = {
+                "status": "ok" if entry is not None else "unknown",
+                "ids": sorted({v["id"] for v in entry.get("vulns", [])}) if entry is not None else None,
+                "evidence": response["evidence"],
+            }
 
     print(f"Collecting distribution metadata: {len(packages)} package versions", flush=True)
     def download_job(item):
@@ -557,6 +628,7 @@ def collect(args):
     with ThreadPoolExecutor(max_workers=4) as pool:
         for identifier, result in pool.map(download_job, packages.items()):
             packages[identifier]["artifact"] = result
+    (root / "distribution-metadata").mkdir(parents=True, exist_ok=True)
     syft = str(Path(args.syft).resolve()) if "/" in args.syft else args.syft
     version = subprocess.run([syft, "version", "-o", "json"], check=True, capture_output=True, text=True).stdout
     subprocess.run([syft, "scan", "dir:" + str(root / "distribution-metadata"),
@@ -585,12 +657,75 @@ def collect(args):
     analyze_dataset(dataset, root, 7, 5)
 
 
+def graph_signature(graph):
+    """Compute a deterministic canonical signature for comparing duplicate root records."""
+    nodes = tuple(sorted(
+        [
+            (
+                canonical_syft_purl(n["purl"]) if isinstance(n.get("purl"), str) else None,
+                n.get("depth") if type(n.get("depth")) is int else None,
+            )
+            for n in (graph.get("nodes") or [])
+            if isinstance(n, dict)
+        ],
+        key=lambda item: (item[0] is None, item[0] or "", item[1] is None, item[1] or 0),
+    ))
+    edges = tuple(sorted(
+        [
+            (
+                canonical_syft_purl(e["from"]) if isinstance(e.get("from"), str) else None,
+                canonical_syft_purl(e["to"]) if isinstance(e.get("to"), str) else None,
+                e.get("requirement") if isinstance(e.get("requirement"), str) else "",
+            )
+            for e in (graph.get("edges") or [])
+            if isinstance(e, dict)
+        ],
+        key=lambda item: (item[0] is None, item[0] or "", item[1] is None, item[1] or "", item[2]),
+    ))
+    errors = tuple(sorted(str(err) for err in (graph.get("errors") or [])))
+    return graph.get("status", "unknown"), nodes, edges, errors
+
+
+def deduplicate_project_graphs(raw_projects):
+    """Return one deterministic record per canonical root; mark conflicting duplicates explicitly."""
+    by_root = {}
+    signatures = {}
+    conflicted = set()
+    unique = []
+    skipped_unnamed = []
+    for graph in raw_projects:
+        raw_root = graph.get("root")
+        if not isinstance(raw_root, str):
+            skipped_unnamed.append(graph)
+            continue
+        canonical_root = canonical_syft_purl(raw_root)
+        sig = graph_signature(graph)
+        if canonical_root not in by_root:
+            by_root[canonical_root] = graph
+            signatures[canonical_root] = sig
+        elif signatures[canonical_root] != sig:
+            conflicted.add(canonical_root)
+    for canonical_root, graph in by_root.items():
+        if canonical_root in conflicted:
+            unique.append({
+                "root": canonical_root,
+                "status": "conflicting",
+                "nodes": [],
+                "edges": [],
+                "errors": ["Conflicting duplicate project records for root"],
+            })
+        else:
+            unique.append(graph)
+    return unique + skipped_unnamed
+
+
 def analyze_dataset(data, output, good, low, max_depth=None):
     packages, cards = data["packages"], data["scorecards"]
+    unique_projects = deduplicate_project_graphs(data["projects"])
     projects = []
     weak_shared = {}
     check_rows = {}
-    for graph in data["projects"]:
+    for graph in unique_projects:
         identifier = graph["root"]
         graph_status = graph.get("status", "unknown")
         graph_available = graph_status in ("ok", "partial") and bool(graph.get("nodes"))
@@ -605,6 +740,8 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                    "unknown_scores": None, "unknown_osv": None,
                    "syft_unobserved_dependencies": None,
                    "syft_not_evaluated_dependencies": None, "by_depth": None}
+            if graph_status == "conflicting" and graph.get("errors"):
+                row["errors"] = list(graph["errors"])
             projects.append(row)
             continue
 
@@ -657,7 +794,8 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             if weak or matched:
                 item = weak_shared.setdefault(node["purl"], {"purl": node["purl"], "roots": [], "score": score,
                                                            "osv_ids": osv["ids"]})
-                item["roots"].append(identifier)
+                if identifier not in item["roots"]:
+                    item["roots"].append(identifier)
         row["by_depth"] = dict(sorted(row["by_depth"].items(), key=lambda item: int(item[0])))
         projects.append(row)
 
@@ -676,9 +814,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
         for repo in repos - {None}:
             if (ecosystem, repo) in check_rows:
                 continue
-            response = cards.get(repo, {})
-            checks = response.get("data", {}).get("checks", []) if response.get("status") == "ok" else []
-            check_rows[ecosystem, repo] = checks
+            check_rows[ecosystem, repo] = scorecard_checks(cards.get(repo, {}))
     checks_by_ecosystem = {}
     for (ecosystem, repo), checks in check_rows.items():
         for check in checks:
@@ -691,13 +827,14 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             group["below_ten"] += score < 10
     sensitivity = []
     unavailable_roots = sum(p["dependencies"] is None for p in projects)
+    partial_roots = sum(p["dependency_data_status"] == "partial" for p in projects)
     for high in sorted({6, 7, 8, good}):
         for cutoff in sorted({3, 5, low}):
             eligible = [p for p in projects if p["repository_score"] is not None and p["repository_score"] >= high
                         and p["graph_status"] == "ok" and p["dependencies"] is not None]
             exposed = 0
             for project in eligible:
-                graph = next(g for g in data["projects"] if g["root"] == project["root"])
+                graph = next(g for g in unique_projects if g["root"] == project["root"])
                 for node in graph["nodes"]:
                     if node["depth"] is None or node["depth"] == 0 or (max_depth is not None and node["depth"] > max_depth):
                         continue
@@ -709,10 +846,15 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             sensitivity.append({"good_at_least": high, "low_below": cutoff, "eligible_roots": len(eligible), "roots_with_observed_signal": exposed,
                                 "eligible_roots_with_unknown_dependency_scores": sum(p["unknown_scores"] > 0 for p in eligible),
                                 "eligible_roots_with_unknown_osv_results": sum(p["unknown_osv"] > 0 for p in eligible),
+                                "partial_graph_roots": partial_roots,
                                 "unavailable_graph_roots": unavailable_roots})
+    shared_signals = sorted(
+        ({**item, "roots": sorted(item["roots"])} for item in weak_shared.values() if len(item["roots"]) > 1),
+        key=lambda item: (-len(item["roots"]), item["purl"]),
+    )
     result = {"collected_at": data["collected_at"], "thresholds": {"good_at_least": good, "low_below": low}, "max_depth": max_depth,
               "projects": projects, "checks_by_root_ecosystem": checks_by_ecosystem,
-              "shared_observed_signals": sorted((p for p in weak_shared.values() if len(p["roots"]) > 1), key=lambda p: (-len(p["roots"]), p["purl"])),
+              "shared_observed_signals": shared_signals,
               "threshold_sensitivity": sensitivity,
               "coverage": {"projects": len(projects),
                            "graph_status": dict(Counter(p["graph_status"] for p in projects)),
@@ -741,6 +883,8 @@ def analyze_dataset(data, output, good, low, max_depth=None):
               "Dependency depth is the shortest path in the observed deps.dev graph; build/dev/platform coverage is not assumed.",
               "The Syft inventory is an independent scan of published distribution metadata, not a complete runtime SBOM.",
               "See analysis.json for check denominators, shared package versions and threshold sensitivity."]
+    if any(row["graph_status"] == "conflicting" for row in projects):
+        lines.append("Conflicting duplicate root records are excluded from eligible metrics and marked conflicting/unknown.")
     (Path(output) / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return result
 
@@ -782,7 +926,7 @@ def main():
         for card in data["scorecards"].values():
             if card["status"] == "ok" and isinstance(card["data"], dict):
                 card["data"] = {k: v for k, v in card["data"].items() if k in ("date", "repo", "scorecard", "score", "checks")}
-                card["data"]["checks"] = [{"name": c["name"], "score": c["score"]} for c in card["data"].get("checks", [])]
+                card["data"]["checks"] = [{"name": c["name"], "score": c.get("score")} for c in scorecard_checks(card)]
         output = Path(args.output)
         output.mkdir(parents=True, exist_ok=True)
         # One line per package/repository record keeps the public data diff readable.

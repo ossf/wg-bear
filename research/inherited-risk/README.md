@@ -27,8 +27,10 @@ cannot establish how common inherited risk is across either ecosystem.
    version aliases, such as a registry answering `3.20.0` with version `3.20`.
 5. Retrieve available OpenSSF Scorecard results and query OSV for exact versioned
    package URLs. Preserve the request, response bytes, timestamps and SHA-256
-   digests. When an initial lowercase GitHub Scorecard lookup succeeds or
-   returns HTTP 404, query `deps.dev` `GetProject` for
+   digests. Malformed or empty dependency graph responses are recorded with
+   `status: "invalid"` and diagnostic errors so one unusable root does not abort
+   collection for other roots. When an initial lowercase GitHub Scorecard lookup
+   succeeds or returns HTTP 404, query `deps.dev` `GetProject` for
    `scorecard.repository.name`; if it resolves to the same GitHub repository
    with different casing, query the Scorecard API at that canonical path while
    preserving both lookup outcomes as evidence (never substituting the older
@@ -38,8 +40,12 @@ cannot establish how common inherited risk is across either ecosystem.
    responses have parseable `date` values and the canonical result is strictly
    newer. Because freshness comparison relies on reported `date` metadata, a
    canonical lookup with a missing/unparseable date or an equal date does not
-   supersede the initial result. A run reuses its saved responses; a new
-   collection uses a new directory.
+   supersede the initial result. OSV batch responses are validated per entry when
+   the returned result count matches the batch size so paginated, errored, or
+   malformed items stay `unknown` without discarding valid sibling results (whole
+   batches are still marked `unknown` on transport errors or length mismatches;
+   paginated OSV entries are not automatically fetched across pages). A run
+   reuses its saved responses; a new collection uses a new directory.
 6. Analyse check scores, inherited signals, shared package versions, threshold
    sensitivity and optional dependency-depth limits.
 7. Ingest a labelled, derived CycloneDX view into GUAC. Link the same snapshot's
@@ -125,15 +131,32 @@ remains recorded in the raw Scorecard response and portable dataset.
 
 GUAC v1.1.0's keyvalue `HasSourceAt` helper dereferences `packageInput` when an
 ID-only package argument is used. The client supplies full package inputs to
-avoid that integration error. Requests, responses, ingestion logs and a final
-verification summary are written beneath the run's `guac/` directory.
+avoid that integration error, canonicalizing both scoped npm namespaces and
+package names (matching `pilot.py` while keeping versions and non-npm
+ecosystems intact). `joined_sbom()` normalizes npm pURL casing when matching `syft.cdx.json`
+components so `hashes` and original `bear:syft-purl` values are preserved, while
+treating duplicate components with conflicting hashes (exact-pURL or mixed-case)
+as ambiguous rather than selecting an arbitrary digest, and omitting edges for
+conflicting duplicate project roots (`bear:conflicting-project-roots`). Scorecard
+ingestion skips missing, `null`, or malformed checks (accepting integer scores
+in `-1..10`, where `-1` represents undetermined) without inventing check data,
+requires a valid upstream Scorecard scan `date` conforming to GUAC `Time!`
+RFC3339 (expanding `YYYY-MM-DD` to `T00:00:00Z`, preserving explicit offsets and
+fractional seconds, rejecting naive/non-RFC3339 dates, and never substituting
+HTTP `collected_at`), and records `candidate_scorecards`, `expected_scorecards`,
+`skipped_scorecards`, and `conflicting_project_roots` alongside
+`missing_or_invalid_scorecard_scan_date` entries in `guac/verification.json`. Note
+that GUAC ingestion checks on this branch run offline against mocked GraphQL and
+`guacone` interfaces rather than a live GUAC v1.1.0 instance. Requests, responses,
+ingestion logs and a final verification summary are written beneath the run's
+`guac/` directory.
 
 ## Questions and interpretation
 
 | Project question | Pilot output | Interpretation |
 | --- | --- | --- |
-| Which checks show gaps across ecosystems? | `checks_by_root_ecosystem` | Counts assessed repositories, zero scores and scores below ten. Negative/unavailable checks are excluded from the assessed denominator. A non-maximal score is not automatically a failed security control. |
-| Do well-scored roots inherit signals? | Per-root counts and `threshold_sensitivity` | Root thresholds 6/7/8 and dependency thresholds 3/5 are illustrative definitions. Unknown dependency scores and unknown OSV outcomes remain explicit. |
+| Which checks show gaps across ecosystems? | `checks_by_root_ecosystem` | Counts assessed repositories, zero scores and scores below ten. Negative, missing, `null`, or malformed checks are skipped safely without counting as passing or evaluated controls. A non-maximal score is not automatically a failed security control. |
+| Do well-scored roots inherit signals? | Per-root counts and `threshold_sensitivity` | Root thresholds 6/7/8 and dependency thresholds 3/5 are illustrative definitions. `partial_graph_roots` and `unavailable_graph_roots` stay explicit outside `eligible_roots`; unknown dependency scores and unknown OSV outcomes remain explicit. |
 | How do observed signals vary by depth? | `by_depth` per project | Breaks down `dependencies`, `low_scoring_dependencies`, `osv_matched_dependencies`, `unknown_scores`, `unknown_osv`, and `syft_unobserved_dependencies` by shortest observed dependency depth (`"1"`, `"2"`, ...). |
 | Are weak points shared across roots? | `shared_observed_signals` | Includes only package versions observed beneath at least two sampled roots with a low score or public OSV match. It is not a centrality estimate for an ecosystem. |
 
@@ -142,7 +165,7 @@ verification summary are written beneath the run's `guac/` directory.
 - **`by_depth` scope:** Measures observed dependency counts, low Scorecard scores, public OSV matches, unknown Scorecard scores, unknown OSV outcomes, and Syft-unobserved dependencies at each integer depth.
 - **Direct vs. transitive:** Depth `1` represents direct dependencies; depth `2` and beyond represent transitive dependencies.
 - **Root exclusion:** Root packages (depth `0`) are excluded from inherited-risk and `by_depth` dependency metrics.
-- **Unavailable dependency graphs:** When `deps.dev` graph collection fails (`not_found`, `error`, `invalid`, or empty `nodes`), `graph_status` is preserved, `dependency_data_status` is marked `"unavailable"`, dependency-level metrics and `by_depth` are emitted as `null` (`unknown` in `report.txt`) rather than `0`, and `coverage` / `threshold_sensitivity` record `unavailable_dependency_graphs` / `unavailable_graph_roots`. Successfully collected empty graphs (`status: "ok"` with a root `SELF` node) report `0` dependencies with `dependency_data_status: "complete"`.
+- **Unavailable and partial dependency graphs:** When `deps.dev` graph collection fails (`not_found`, `error`, `invalid`, or empty `nodes`), `graph_status` is preserved, `dependency_data_status` is marked `"unavailable"`, dependency-level metrics and `by_depth` are emitted as `null` (`unknown` in `report.txt`) rather than `0`, and `coverage` / `threshold_sensitivity` record `unavailable_dependency_graphs` / `unavailable_graph_roots`. Partial graphs (`dependency_data_status: "partial"`) remain excluded from `eligible_roots` and are reported explicitly via `partial_graph_roots` in `threshold_sensitivity`. `collect()` skips duplicate `(dependency_url, purl)` entries in `sample.json`, while `analyze_dataset()` and `guac.py` enforce canonical per-root deduplication: compatible duplicates keep one record and materially conflicting duplicates are marked `graph_status: "conflicting"` (`dependency_data_status: "unavailable"`, explicit `errors`, and excluded from eligible metrics). Successfully collected empty graphs (`status: "ok"` with a root `SELF` node) report `0` dependencies with `dependency_data_status: "complete"`.
 - **Shortest observed path:** Dependency depth represents the shortest observed path from the root in the `deps.dev` graph.
 - **`--max-depth` filtering:** Passing `--max-depth 1` restricts `by_depth` and inherited dependency counts to direct dependencies only.
 - **Scorecard check summaries:** `checks_by_root_ecosystem` includes the root (depth `0`) and eligible dependency repositories within `--max-depth` (excluding deeper repositories beyond `--max-depth` when set).
@@ -201,11 +224,13 @@ The pilot currently relies solely on `deps.dev` `GetDependencies` for graph cons
 
 ## Validation and remaining research work
 
-The offline regression suite currently contains 64 tests covering identity
-normalization, conflicting mappings, cycles, shortest paths, invalid edges,
-mismatched releases, missing scores, OSV errors and pagination, conditional
-denominators, root versus inherited advisory counts, graph availability,
-casing recovery, and cross-platform report encoding.
+The offline regression suite currently contains 81 tests covering identity
+normalization, conflicting mappings, cycles, shortest paths, invalid or empty
+graphs, mismatched releases, missing or null Scorecard checks, OSV errors and
+per-item pagination isolation, conditional denominators, partial-graph reporting,
+root versus inherited advisory counts, duplicate-root deduplication, graph
+availability, casing recovery, cross-platform report encoding, and GUAC
+enrichment and ingestion validation.
 
 The initial pilot validation passed 22 offline tests, and its live study run
 matched all 80 package versions in Syft and verified all 139 collected

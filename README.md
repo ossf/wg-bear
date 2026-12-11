@@ -41,6 +41,12 @@ Every 2 weeks, Tuesday 11am EST. The meeting invite is available on the [public 
 
 Coming soon!
 
+#### DevRel SIG
+
+Focuses on demonstrating the value proposition of making developers' lives easier, reducing perceived workload across OpenSSF, and increasing community engagement, awareness, non-member contributions, and adoption of OpenSSF technical initiatives and events. For updates and participation, join the `#wg-bear` [Slack channel](https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U) or the [BEAR mailing list](https://lists.openssf.org/g/openssf-wg-bear).
+
+*(See the [2026 Q2 BEAR WG TAC report](https://github.com/ossf/tac/blob/main/TI-reports/2026/2026-Q2-BEAR-WG.md#devrel-sig) for additional context.)*
+
 ### Roadmap
 
 To get an idea of our annual goals, our [roadmap](./Roadmap.md) covers

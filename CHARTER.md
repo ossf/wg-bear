@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Technical Charter for Open Source Security Foundation
 
 ## Belonging, Empowerment, Allyship, and Representation (BEAR) - Working Group

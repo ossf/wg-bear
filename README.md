@@ -17,8 +17,7 @@ Our vision is to make sure that everyone has a fair chance to be part of the cyb
 
 ### Ongoing Activities
 
-* Community Office Hours: These are our flagship monthly topic-centered panel discussions.
-Check out our [schedule](https://docs.google.com/spreadsheets/d/1aTAUL4YAlB5a_LCzKp4lAfD6sbUFkr6r5d5r1mlNWvo/edit?gid=0#gid=0) for upcoming sessions!
+* Community Office Hours and Welcome Calls: Watch recordings of past sessions in the [BEAR Working Group YouTube playlist](https://youtube.com/playlist?list=PLVl2hFL_zAh-5YC3PnIbc14KDEYsgLYBs).
 
 * Conference talks: We collaborate with community members and other purpose related groups to
 host panel discussions and meetups at industry conferences. Feel free to [reach out](#communication-channels) if you'd like to join us at an upcoming conference!

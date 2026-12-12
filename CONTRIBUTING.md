@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Contributing to the OpenSSF BEAR Working Group
 
 Welcome! We're excited that you're interested in contributing to the Belonging, Empowerment, Allyship and Representation (BEAR) Working Group. We aim to create a supportive, inclusive environment where everyone can thrive and make meaningful contributions.

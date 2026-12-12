@@ -1,10 +1,14 @@
-# Title: `"<Title Here>"` - BEAR WG Community Office Hour
+<!-- Save the recap as OfficeHours/MMYY-office-hours-recap-TitleWithoutSpaces.md -->
+
+# `<Title Here>`
+
+BEAR WG Community Office Hour - `<MM-DD-YYYY>`
+
+[Watch the recording](https://www.youtube.com/watch?v=VIDEO_ID)
 
 ## Summary
 
 `<Summary>`
-
-Github Link:
 
 ## Topics Discussed
 

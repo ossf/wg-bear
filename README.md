@@ -17,7 +17,7 @@ Our vision is to make sure that everyone has a fair chance to be part of the cyb
 
 ### Ongoing Activities
 
-* Community Office Hours and Welcome Calls: Watch recordings of past sessions in the [BEAR Working Group YouTube playlist](https://youtube.com/playlist?list=PLVl2hFL_zAh-5YC3PnIbc14KDEYsgLYBs).
+* Past Community Office Hours / Welcome Calls: The [public calendar](https://calendar.google.com/calendar?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ) lists these monthly panel discussions ending in May 2026. Recordings remain on the [BEAR Working Group YouTube playlist](https://youtube.com/playlist?list=PLVl2hFL_zAh-5YC3PnIbc14KDEYsgLYBs).
 
 * Conference talks: We collaborate with community members and other purpose related groups to
 host panel discussions and meetups at industry conferences. Feel free to [reach out](#communication-channels) if you'd like to join us at an upcoming conference!

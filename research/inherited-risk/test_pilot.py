@@ -127,6 +127,96 @@ class Identities(unittest.TestCase):
         self.assertIn("pkg:npm/jsonstream@1.3.5", saved["packages"])
         self.assertEqual(saved["packages"]["pkg:npm/jsonstream@1.3.5"]["key"]["name"], "JSONStream")
 
+    def test_osv_query_uses_original_registry_name_and_ecosystem(self):
+        haraka = key("Haraka", "2.8.8", "NPM")
+        scoped = key("@Scope/Pkg", "1.0+build", "NPM")
+        express = key("express", "5.3.0", "NPM")
+        pypi_pkg = key("Some_Pkg.Name", "3.20.0", "PYPI")
+        self.assertEqual(pilot.osv_query(haraka), {"package": {"name": "Haraka", "ecosystem": "npm"}, "version": "2.8.8"})
+        self.assertEqual(pilot.osv_query(scoped), {"package": {"name": "@Scope/Pkg", "ecosystem": "npm"}, "version": "1.0+build"})
+        self.assertEqual(pilot.osv_query(express), {"package": {"name": "express", "ecosystem": "npm"}, "version": "5.3.0"})
+        self.assertEqual(pilot.osv_query(pypi_pkg), {"package": {"name": "Some_Pkg.Name", "ecosystem": "PyPI"}, "version": "3.20.0"})
+        self.assertEqual(pilot.purl(haraka), "pkg:npm/haraka@2.8.8")
+        self.assertEqual(pilot.purl(scoped), "pkg:npm/%40scope/pkg@1.0%2Bbuild")
+        self.assertEqual(pilot.purl(express), "pkg:npm/express@5.3.0")
+        self.assertEqual(pilot.purl(pypi_pkg), "pkg:pypi/some-pkg-name@3.20.0")
+
+    def test_collect_sends_registry_names_to_osv_while_preserving_canonical_purls(self):
+        haraka = key("Haraka", "2.8.8", "NPM")
+        scoped = key("@Scope/Pkg", "1.0.0", "NPM")
+        express = key("express", "5.3.0", "NPM")
+        pypi_pkg = key("Requests", "2.32.3", "PYPI")
+        all_keys = [haraka, scoped, express, pypi_pkg]
+        nodes = [{"versionKey": haraka, "relation": "SELF"}] + [
+            {"versionKey": dep, "relation": "DIRECT"} for dep in all_keys[1:]
+        ]
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-13T00:00:00Z", "sha256": "abc"}
+        responses = {
+            pilot.dependency_url(haraka) + ":dependencies": {
+                "status": "ok",
+                "evidence": {**ev, "url": pilot.dependency_url(haraka) + ":dependencies"},
+                "data": {"nodes": nodes, "edges": [{"fromNode": 0, "toNode": i} for i in range(1, 4)]},
+            },
+            "https://api.osv.dev/v1/querybatch": {
+                "status": "ok",
+                "evidence": {**ev, "url": "https://api.osv.dev/v1/querybatch"},
+                "data": {
+                    "results": [
+                        {},  # pkg:npm/%40scope/pkg@1.0.0
+                        {},  # pkg:npm/express@5.3.0
+                        {"vulns": [{"id": "GHSA-w5m8-5v9m-xhx5"}]},  # pkg:npm/haraka@2.8.8
+                        {},  # pkg:pypi/requests@2.32.3
+                    ]
+                },
+            },
+        }
+        for dep in all_keys:
+            dep_url = pilot.dependency_url(dep)
+            responses[dep_url] = {"status": "ok", "evidence": {**ev, "url": dep_url}, "data": {"relatedProjects": []}}
+
+        osv_payloads = []
+
+        class RecordingOsvHTTP(MockHTTP):
+            def json(self, url, payload=None):
+                if url == "https://api.osv.dev/v1/querybatch":
+                    osv_payloads.append(copy.deepcopy(payload))
+                return super().json(url, payload)
+
+        mock_http = RecordingOsvHTTP(responses)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({"projects": [haraka]}), encoding="utf-8")
+            out_dir = tmp_path / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(json.dumps({"artifacts": []}), encoding="utf-8")
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}), encoding="utf-8")
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "unavailable", "reason": "skip"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            saved = pilot.read_json(out_dir / "dataset.json")
+
+        self.assertEqual(len(osv_payloads), 1)
+        expected_order = [
+            ("pkg:npm/%40scope/pkg@1.0.0", {"package": {"name": "@Scope/Pkg", "ecosystem": "npm"}, "version": "1.0.0"}),
+            ("pkg:npm/express@5.3.0", {"package": {"name": "express", "ecosystem": "npm"}, "version": "5.3.0"}),
+            ("pkg:npm/haraka@2.8.8", {"package": {"name": "Haraka", "ecosystem": "npm"}, "version": "2.8.8"}),
+            ("pkg:pypi/requests@2.32.3", {"package": {"name": "Requests", "ecosystem": "PyPI"}, "version": "2.32.3"}),
+        ]
+        self.assertEqual(list(sorted(saved["packages"])), [item[0] for item in expected_order])
+        self.assertEqual(osv_payloads[0], {"queries": [item[1] for item in expected_order]})
+        for q in osv_payloads[0]["queries"]:
+            self.assertNotIn("purl", q["package"])
+        self.assertEqual(saved["packages"]["pkg:npm/haraka@2.8.8"]["osv"]["ids"], ["GHSA-w5m8-5v9m-xhx5"])
+        self.assertEqual(saved["packages"]["pkg:npm/haraka@2.8.8"]["key"], haraka)
+
     def test_collect_observes_mixed_case_npm_syft_purl(self):
         npm_key = key("JSONStream", "1.3.5", "NPM")
         pypi_key = key("requests", "2.32.3", "PYPI")
@@ -538,7 +628,9 @@ class MissingData(unittest.TestCase):
         self.assertEqual(len(sent_queries), 100)
         packages = saved["packages"]
         sorted_ids = sorted(packages)
-        self.assertEqual([query["package"]["purl"] for query in sent_queries], sorted_ids)
+        self.assertEqual(sent_queries, [pilot.osv_query(packages[identifier]["key"]) for identifier in sorted_ids])
+        self.assertEqual(sent_queries[0], {"package": {"name": "dep001", "ecosystem": "PyPI"}, "version": "1.0"})
+        self.assertEqual(sent_queries[99], {"package": {"name": "root", "ecosystem": "PyPI"}, "version": "1.0"})
         self.assertEqual(packages[sorted_ids[0]]["osv"]["status"], "ok")
         self.assertEqual(packages[sorted_ids[0]]["osv"]["ids"], ["GHSA-first"])
         self.assertEqual(packages[sorted_ids[42]]["osv"]["status"], "unknown")

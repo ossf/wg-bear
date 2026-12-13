@@ -157,6 +157,14 @@ def dependency_url(key):
             f"{quote(key['version'], safe='')}")
 
 
+def osv_query(key):
+    """Build an OSV batch query item using original registry name and ecosystem."""
+    return {
+        "package": {"name": key["name"], "ecosystem": SYSTEMS[key["system"]][1]},
+        "version": key["version"],
+    }
+
+
 def normalize_graph(data, root):
     """Validate indices and compute shortest observed distance, including cyclic graphs."""
     if not isinstance(data, dict):
@@ -606,7 +614,10 @@ def collect(args):
     identifiers = sorted(packages)
     for offset in range(0, len(identifiers), 100):
         batch = identifiers[offset:offset + 100]
-        response = http.json("https://api.osv.dev/v1/querybatch", {"queries": [{"package": {"purl": identifier}} for identifier in batch]})
+        response = http.json(
+            "https://api.osv.dev/v1/querybatch",
+            {"queries": [osv_query(packages[identifier]["key"]) for identifier in batch]},
+        )
         entries = osv_batch_entries(response, len(batch))
         for index, identifier in enumerate(batch):
             entry = None if entries is None else entries[index]

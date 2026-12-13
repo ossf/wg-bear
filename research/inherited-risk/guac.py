@@ -4,7 +4,7 @@
 import argparse
 from collections import defaultdict
 import copy
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -148,6 +148,46 @@ def format_guac_scorecard_time(raw_date):
     return normalized
 
 
+def scorecard_timestamp(raw_time):
+    """Parse an RFC3339Nano Scorecard timestamp into a UTC (datetime, nanos) tuple."""
+    formatted = format_guac_scorecard_time(raw_time)
+    if formatted is None:
+        return None
+    match = _RFC3339_RE.fullmatch(formatted)
+    if match is None:
+        return None
+    time_part, _, frac = match.group(2).partition(".")
+    dt = datetime.fromisoformat(f"{match.group(1)}T{time_part}{match.group(3)}").astimezone(timezone.utc)
+    nanos = int(frac.ljust(9, "0")) if frac else 0
+    return dt, nanos
+
+
+def format_scorecard_timestamp(ts):
+    """Format a UTC (datetime, nanos) tuple back to normalized RFC3339Nano."""
+    dt, nanos = ts
+    base = dt.strftime("%Y-%m-%dT%H:%M:%S")
+    if nanos:
+        return f"{base}.{nanos:09d}".rstrip("0") + "Z"
+    return base + "Z"
+
+
+def source_repositories(source):
+    """Extract lowercase git repository identifiers from a GUAC Source node."""
+    if not isinstance(source, dict) or source.get("type") != "git":
+        return []
+    return [
+        f"{ns['namespace']}/{name['name']}".lower()
+        for ns in source.get("namespaces") or []
+        if isinstance(ns, dict)
+        for name in ns.get("names") or []
+        if isinstance(name, dict)
+        and isinstance(ns.get("namespace"), str)
+        and ns["namespace"]
+        and isinstance(name.get("name"), str)
+        and name["name"]
+    ]
+
+
 def scorecard_input(card):
     """Build a GUAC ScorecardInputSpec when score and scan date are valid RFC3339, else return None."""
     if scorecard_value(card) is None:
@@ -231,7 +271,15 @@ def ingest(args):
     candidate_cards = [(repo, response) for repo, response in dataset["scorecards"].items() if scorecard_value(response) is not None]
     ingested_cards = []
     skipped_scorecards = []
+    unmapped_scorecards = []
     for repo, card in candidate_cards:
+        if repo not in source_ids:
+            skipped_scorecards.append({
+                "repository": repo,
+                "reason": "unmapped_scorecard_repository",
+            })
+            unmapped_scorecards.append(repo)
+            continue
         spec = scorecard_input(card)
         if spec is None:
             skipped_scorecards.append({
@@ -259,46 +307,126 @@ def ingest(args):
                          "documentRef": "sha256:" + packages[identifier]["osv"]["evidence"]["sha256"]} for identifier, advisory in positives]})
     response = gql.call("""{packages(pkgSpec:{}){namespaces{names{versions{purl}}}}
         IsDependency(isDependencySpec:{}){id package{namespaces{names{versions{purl}}}}
-          dependencyPackage{namespaces{names{versions{purl}}}}} HasSourceAt(hasSourceAtSpec:{}){id}
-        scorecards(scorecardSpec:{}){id} CertifyVuln(certifyVulnSpec:{}){id
+          dependencyPackage{namespaces{names{versions{purl}}}}}
+        HasSourceAt(hasSourceAtSpec:{}){id package{namespaces{names{versions{purl}}}}
+          source{type namespaces{namespace names{name}}}}
+        scorecards(scorecardSpec:{}){id source{type namespaces{namespace names{name}}}
+          scorecard{timeScanned}}
+        CertifyVuln(certifyVulnSpec:{}){id
           package{namespaces{names{versions{purl}}}} vulnerability{type vulnerabilityIDs{vulnerabilityID}}}}""")
-    returned = {version["purl"] for package in response["packages"] for namespace in package["namespaces"]
-                for name in namespace["names"] for version in name["versions"]}
+    def package_purls(package):
+        if not isinstance(package, dict):
+            return []
+        return [
+            v["purl"]
+            for ns in package.get("namespaces") or []
+            if isinstance(ns, dict)
+            for name in ns.get("names") or []
+            if isinstance(name, dict)
+            for v in name.get("versions") or []
+            if isinstance(v, dict) and isinstance(v.get("purl"), str)
+        ]
+
+    raw_packages = response.get("packages") if isinstance(response.get("packages"), list) else []
+    raw_deps = response.get("IsDependency") if isinstance(response.get("IsDependency"), list) else []
+    raw_sources = response.get("HasSourceAt") if isinstance(response.get("HasSourceAt"), list) else []
+    raw_scorecards = response.get("scorecards") if isinstance(response.get("scorecards"), list) else []
+    raw_vulns = response.get("CertifyVuln") if isinstance(response.get("CertifyVuln"), list) else []
+
+    returned = {purl for package in raw_packages for purl in package_purls(package)}
     missing = sorted(set(identifiers) - returned)
-    if missing:
-        raise ValueError(f"GUAC did not return collected package versions: {missing}")
     unique_projects = deduplicate_project_graphs(dataset.get("projects", []))
     conflicting_roots = sorted(
         graph["root"] for graph in unique_projects
         if isinstance(graph.get("root"), str) and graph.get("status") == "conflicting"
     )
     expected_edges = {(edge["from"], edge["to"]) for graph in unique_projects for edge in graph.get("edges", [])}
-    def package_purls(package):
-        return [v["purl"] for ns in package["namespaces"] for name in ns["names"] for v in name["versions"]]
-    actual_edges = {(source, target) for edge in response["IsDependency"]
-                    for source in package_purls(edge["package"]) for target in package_purls(edge["dependencyPackage"])}
-    if expected_edges - actual_edges:
-        raise ValueError("GUAC is missing specific collected dependency edges")
-    actual_positives = {(identifier, advisory["vulnerabilityID"]) for item in response["CertifyVuln"]
-                        if item["vulnerability"]["type"] == "osv" for identifier in package_purls(item["package"])
-                        for advisory in item["vulnerability"]["vulnerabilityIDs"]}
-    if {(identifier, advisory.lower()) for identifier, advisory in positives} - actual_positives:
-        raise ValueError("GUAC is missing specific collected OSV matches")
+    actual_edges = {
+        (source, target)
+        for edge in raw_deps
+        if isinstance(edge, dict)
+        for source in package_purls(edge.get("package"))
+        for target in package_purls(edge.get("dependencyPackage"))
+    }
+    missing_edges = sorted(expected_edges - actual_edges)
+    expected_sources = {(identifier, p["mapping"]["repository"].lower()) for identifier, p in mappings}
+    actual_sources = {
+        (identifier, repo)
+        for item in raw_sources
+        if isinstance(item, dict)
+        for identifier in package_purls(item.get("package"))
+        for repo in source_repositories(item.get("source"))
+    }
+    missing_sources = sorted(expected_sources - actual_sources)
+    expected_scorecards = {
+        (repo.lower(), scorecard_timestamp(spec["timeScanned"]))
+        for repo, spec in ingested_cards
+    }
+    actual_scorecards = {
+        (repo, ts)
+        for item in raw_scorecards
+        if isinstance(item, dict)
+        for repo in source_repositories(item.get("source"))
+        for sc in [item.get("scorecard")]
+        if isinstance(sc, dict)
+        for ts in [scorecard_timestamp(sc.get("timeScanned"))]
+        if ts is not None
+    }
+    missing_scorecards = sorted(
+        (repo, format_scorecard_timestamp(ts))
+        for repo, ts in (expected_scorecards - actual_scorecards)
+    )
+    actual_positives = {
+        (identifier, advisory["vulnerabilityID"])
+        for item in raw_vulns
+        if isinstance(item, dict)
+        and isinstance(item.get("vulnerability"), dict)
+        and item["vulnerability"].get("type") == "osv"
+        for identifier in package_purls(item.get("package"))
+        for advisory in item["vulnerability"].get("vulnerabilityIDs") or []
+        if isinstance(advisory, dict) and isinstance(advisory.get("vulnerabilityID"), str)
+    }
+    missing_positives = sorted({(identifier, advisory.lower()) for identifier, advisory in positives} - actual_positives)
+    verified_sources = len(expected_sources & actual_sources)
+    verified_scorecards = len(expected_scorecards & actual_scorecards)
     counts = {"package_versions_returned": len(returned), "expected_package_versions": len(packages),
-              "dependency_attestations": len(response["IsDependency"]), "expected_distinct_edges": len(expected_edges),
+              "dependency_attestations": len(raw_deps), "expected_distinct_edges": len(expected_edges),
               "conflicting_project_roots": len(conflicting_roots),
-              "source_associations": len(response["HasSourceAt"]), "scorecards": len(response["scorecards"]),
-              "expected_scorecards": len(ingested_cards), "candidate_scorecards": len(candidate_cards),
+              "source_associations": len(raw_sources),
+              "expected_source_associations": len(expected_sources),
+              "verified_source_associations": verified_sources,
+              "missing_source_associations": len(missing_sources),
+              "scorecards": len(raw_scorecards),
+              "expected_scorecards": len(expected_scorecards),
+              "verified_scorecards": verified_scorecards,
+              "missing_scorecards": len(missing_scorecards),
+              "candidate_scorecards": len(candidate_cards),
               "skipped_scorecards": len(skipped_scorecards),
-              "vulnerability_attestations": len(response["CertifyVuln"]), "expected_positive_osv_matches": len(positives)}
+              "unmapped_scorecards": len(unmapped_scorecards),
+              "vulnerability_attestations": len(raw_vulns), "expected_positive_osv_matches": len(positives)}
+    failures = []
+    if missing:
+        failures.append(f"GUAC did not return collected package versions: {missing}")
+    if missing_edges:
+        failures.append("GUAC is missing specific collected dependency edges")
+    if missing_sources:
+        failures.append(f"GUAC is missing specific collected source associations: {missing_sources}")
+    if missing_scorecards:
+        failures.append(f"GUAC is missing specific collected scorecards: {missing_scorecards}")
+    if missing_positives:
+        failures.append("GUAC is missing specific collected OSV matches")
     if counts["dependency_attestations"] < len(expected_edges):
-        raise ValueError("GUAC has fewer dependency attestations than the collected graph")
-    if counts["scorecards"] < len(ingested_cards) or counts["source_associations"] < len(mappings):
-        raise ValueError("GUAC is missing collected repository evidence")
-    write_json(output / "verification.json", {"verified_at": now(), "endpoint": args.endpoint, "counts": counts,
+        failures.append("GUAC has fewer dependency attestations than the collected graph")
+    write_json(output / "verification.json", {"verified_at": now(), "endpoint": args.endpoint, "verified": not failures,
+        "failures": failures, "counts": counts,
         "skipped_scorecards": skipped_scorecards,
+        "unmapped_scorecards": sorted(unmapped_scorecards),
+        "missing_source_associations": [{"purl": p, "repository": r} for p, r in missing_sources],
+        "missing_scorecards": [{"repository": r, "timeScanned": t} for r, t in missing_scorecards],
         "conflicting_project_roots": conflicting_roots,
         "note": "Use a fresh backend. Scores attach to repository-level sources; scanned repository commits remain in raw Scorecard responses. No release-to-commit assertion is made."})
+    if failures:
+        raise ValueError("; ".join(failures))
     print(json.dumps(counts, indent=2))
 
 

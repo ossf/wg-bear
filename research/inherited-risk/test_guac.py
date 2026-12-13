@@ -341,6 +341,13 @@ class PackageAndScorecardInputs(unittest.TestCase):
         }
         calls = []
 
+        def guac_source(repo):
+            ns, name = repo.rsplit("/", 1)
+            return {"type": "git", "namespaces": [{"namespace": ns, "names": [{"name": name}]}]}
+
+        def guac_pkg(purl):
+            return {"namespaces": [{"names": [{"versions": [{"purl": purl}]}]}]}
+
         class FakeGQL:
             def __init__(self, endpoint, output):
                 pass
@@ -362,8 +369,14 @@ class PackageAndScorecardInputs(unittest.TestCase):
                         {"purl": invalid_date_purl},
                     ]}]}]}],
                     "IsDependency": [],
-                    "HasSourceAt": [{"id": "h1"}, {"id": "h2"}, {"id": "h3"}],
-                    "scorecards": [{"id": "s1"}],
+                    "HasSourceAt": [
+                        {"id": "h1", "package": guac_pkg(scoped_purl), "source": guac_source(valid_repo)},
+                        {"id": "h2", "package": guac_pkg(missing_date_purl), "source": guac_source(missing_date_repo)},
+                        {"id": "h3", "package": guac_pkg(invalid_date_purl), "source": guac_source(invalid_date_repo)},
+                    ],
+                    "scorecards": [
+                        {"id": "s1", "source": guac_source(valid_repo), "scorecard": {"timeScanned": "2026-11-30T00:00:00Z"}},
+                    ],
                     "CertifyVuln": [],
                 }
 
@@ -387,8 +400,14 @@ class PackageAndScorecardInputs(unittest.TestCase):
         self.assertEqual(sc_call["c"][0]["timeScanned"], "2026-11-30T00:00:00Z")
         self.assertEqual(verification["counts"]["scorecards"], 1)
         self.assertEqual(verification["counts"]["expected_scorecards"], 1)
+        self.assertEqual(verification["counts"]["verified_scorecards"], 1)
+        self.assertEqual(verification["counts"]["missing_scorecards"], 0)
+        self.assertEqual(verification["counts"]["verified_source_associations"], 3)
+        self.assertEqual(verification["counts"]["expected_source_associations"], 3)
+        self.assertEqual(verification["counts"]["missing_source_associations"], 0)
         self.assertEqual(verification["counts"]["candidate_scorecards"], 3)
         self.assertEqual(verification["counts"]["skipped_scorecards"], 2)
+        self.assertEqual(verification["counts"]["unmapped_scorecards"], 0)
         self.assertEqual(
             verification["skipped_scorecards"],
             [
@@ -396,6 +415,382 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 {"repository": invalid_date_repo, "reason": "missing_or_invalid_scorecard_scan_date"},
             ],
         )
+
+    def _run_ingest_with_gql(self, dataset, verify_response):
+        calls = []
+
+        class CustomFakeGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                calls.append((query, variables))
+                if "ingest" in query:
+                    return {}
+                return verify_response
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(dataset), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", CustomFakeGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                guac.ingest(args)
+            verification_path = run_dir / "guac" / "verification.json"
+            return calls, pilot.read_json(verification_path) if verification_path.exists() else None
+
+    def _minimal_mapped_dataset(self, extra_scorecards=None):
+        pkg_key = {"system": "PYPI", "name": "requests", "version": "2.32.3"}
+        pkg_purl = pilot.purl(pkg_key)
+        repo = "github.com/psf/requests"
+        ev_time = "2026-12-11T09:00:00Z"
+        scorecards = {
+            repo: {
+                "status": "ok",
+                "data": {"score": 7.7, "date": "2026-12-01T00:00:00+05:30", "checks": []},
+                "evidence": {"url": f"https://api.securityscorecards.dev/projects/{repo}", "sha256": "s1", "collected_at": ev_time},
+            }
+        }
+        if extra_scorecards:
+            scorecards.update(extra_scorecards)
+        return pkg_purl, repo, {
+            "collected_at": "2026-12-11T10:00:00Z",
+            "projects": [{"edges": []}],
+            "packages": {
+                pkg_purl: {
+                    "key": pkg_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps", "sha256": "m1"}},
+                    "osv": {"status": "ok", "ids": [], "evidence": {}},
+                    "artifact": {"status": "ok", "registry_purl": pkg_purl},
+                    "syft_observed": True,
+                }
+            },
+            "scorecards": scorecards,
+        }
+
+    def test_unrelated_has_source_at_records_with_same_count_fail_verification(self):
+        pkg_purl, _, dataset = self._minimal_mapped_dataset()
+        with self.assertRaisesRegex(ValueError, "GUAC is missing specific collected source associations"):
+            self._run_ingest_with_gql(dataset, {
+                "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+                "IsDependency": [],
+                "HasSourceAt": [{
+                    "id": "stale-1",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": "pkg:pypi/other@1.0"}]}]}]},
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/other", "names": [{"name": "repo"}]}]},
+                }],
+                "scorecards": [{
+                    "id": "sc-1",
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                    "scorecard": {"timeScanned": "2026-11-30T18:30:00Z"},
+                }],
+                "CertifyVuln": [],
+            })
+
+    def test_unrelated_or_wrong_timestamp_scorecard_records_fail_verification(self):
+        pkg_purl, _, dataset = self._minimal_mapped_dataset()
+        # Same count (1) but wrong repository identity must fail.
+        with self.assertRaisesRegex(ValueError, "GUAC is missing specific collected scorecards"):
+            self._run_ingest_with_gql(dataset, {
+                "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+                "IsDependency": [],
+                "HasSourceAt": [{
+                    "id": "h1",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]},
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                }],
+                "scorecards": [{
+                    "id": "stale-sc",
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/other", "names": [{"name": "repo"}]}]},
+                    "scorecard": {"timeScanned": "2026-11-30T18:30:00Z"},
+                }],
+                "CertifyVuln": [],
+            })
+
+        # Same repository identity and count (1) but wrong timeScanned must also fail.
+        with self.assertRaisesRegex(ValueError, "GUAC is missing specific collected scorecards"):
+            self._run_ingest_with_gql(dataset, {
+                "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+                "IsDependency": [],
+                "HasSourceAt": [{
+                    "id": "h1",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]},
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                }],
+                "scorecards": [{
+                    "id": "stale-ts",
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                    "scorecard": {"timeScanned": "2025-01-01T00:00:00Z"},
+                }],
+                "CertifyVuln": [],
+            })
+
+    def test_unmapped_scorecard_repository_does_not_crash_and_is_reported(self):
+        unmapped_repo = "github.com/extra/unmapped-repo"
+        undated_repo = "github.com/psf/undated-extra"
+        pkg_purl, repo, dataset = self._minimal_mapped_dataset(extra_scorecards={
+            unmapped_repo: {
+                "status": "ok",
+                "data": {"score": 9.1, "date": "2026-12-01", "checks": []},
+                "evidence": {"url": f"https://api.securityscorecards.dev/projects/{unmapped_repo}", "sha256": "s2", "collected_at": "2026-12-11T09:00:00Z"},
+            },
+            undated_repo: {
+                "status": "ok",
+                "data": {"score": 8.0, "checks": []},
+                "evidence": {"url": f"https://api.securityscorecards.dev/projects/{undated_repo}", "sha256": "s3", "collected_at": "2026-12-11T09:00:00Z"},
+            },
+        })
+        # Also verify UTC-normalized timeScanned (2026-12-01T00:00:00+05:30 -> 2026-11-30T18:30:00Z) matches.
+        calls, verification = self._run_ingest_with_gql(dataset, {
+            "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+            "IsDependency": [],
+            "HasSourceAt": [{
+                "id": "h1",
+                "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]},
+                "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+            }],
+            "scorecards": [{
+                "id": "sc-1",
+                "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                "scorecard": {"timeScanned": "2026-11-30T18:30:00Z"},
+            }],
+            "CertifyVuln": [],
+        })
+        sc_call = next(v for q, v in calls if "ingestScorecards" in q)
+        self.assertEqual(len(sc_call["c"]), 1)
+        self.assertEqual(sc_call["s"][0]["sourceInput"]["namespace"], "github.com/psf")
+        self.assertIs(verification["verified"], True)
+        self.assertEqual(verification["failures"], [])
+        self.assertEqual(verification["counts"]["verified_source_associations"], 1)
+        self.assertEqual(verification["counts"]["expected_source_associations"], 1)
+        self.assertEqual(verification["counts"]["missing_source_associations"], 0)
+        self.assertEqual(verification["counts"]["verified_scorecards"], 1)
+        self.assertEqual(verification["counts"]["expected_scorecards"], 1)
+        self.assertEqual(verification["counts"]["missing_scorecards"], 0)
+        self.assertEqual(verification["counts"]["candidate_scorecards"], 3)
+        self.assertEqual(verification["counts"]["skipped_scorecards"], 2)
+        self.assertEqual(verification["counts"]["unmapped_scorecards"], 2)
+        self.assertEqual(verification["unmapped_scorecards"], sorted([unmapped_repo, undated_repo]))
+        self.assertEqual(verification["missing_source_associations"], [])
+        self.assertEqual(verification["missing_scorecards"], [])
+        self.assertEqual(
+            verification["skipped_scorecards"],
+            [
+                {"repository": unmapped_repo, "reason": "unmapped_scorecard_repository"},
+                {"repository": undated_repo, "reason": "unmapped_scorecard_repository"},
+            ],
+        )
+
+    def test_failed_verification_writes_partial_diagnostics_and_handles_malformed_graphql(self):
+        pkg_purl, repo, dataset = self._minimal_mapped_dataset()
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(dataset), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+
+            class MalformedAndPartialGQL:
+                def __init__(self, endpoint, output):
+                    pass
+
+                def call(self, query, variables=None):
+                    if "ingest" in query:
+                        return {}
+                    # Return package, malformed/non-git HasSourceAt, valid Scorecard, plus malformed Scorecard.
+                    return {
+                        "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+                        "IsDependency": [],
+                        "HasSourceAt": [
+                            None,
+                            {"id": "bad", "package": {"namespaces": None}, "source": "bad"},
+                            {
+                                "id": "wrong-type",
+                                "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]},
+                                "source": {"type": "svn", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                            },
+                        ],
+                        "scorecards": [
+                            {"id": "bad-sc", "source": None, "scorecard": "not-a-dict"},
+                            {
+                                "id": "valid-sc",
+                                "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                                "scorecard": {"timeScanned": "2026-11-30T18:30:00Z"},
+                            },
+                        ],
+                        "CertifyVuln": None,
+                    }
+
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", MalformedAndPartialGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                with self.assertRaisesRegex(ValueError, "GUAC is missing specific collected source associations"):
+                    guac.ingest(args)
+
+            verification = pilot.read_json(run_dir / "guac" / "verification.json")
+            self.assertIs(verification["verified"], False)
+            self.assertEqual(len(verification["failures"]), 1)
+            self.assertEqual(verification["counts"]["verified_source_associations"], 0)
+            self.assertEqual(verification["counts"]["missing_source_associations"], 1)
+            self.assertEqual(verification["counts"]["verified_scorecards"], 1)
+            self.assertEqual(verification["counts"]["missing_scorecards"], 0)
+            self.assertEqual(
+                verification["missing_source_associations"],
+                [{"purl": pkg_purl, "repository": repo}],
+            )
+            self.assertEqual(verification["missing_scorecards"], [])
+
+    def test_nanosecond_timestamp_precision_and_strict_git_source_type(self):
+        # Distinct nanoseconds in the same microsecond must not compare equal.
+        self.assertNotEqual(
+            guac.scorecard_timestamp("2026-11-30T00:00:00.123456001Z"),
+            guac.scorecard_timestamp("2026-11-30T00:00:00.123456999Z"),
+        )
+        # Equivalent nanoseconds with offset and trailing zeros must match.
+        self.assertEqual(
+            guac.scorecard_timestamp("2026-11-30T05:30:00.123456001+05:30"),
+            guac.scorecard_timestamp("2026-11-30T00:00:00.123456001Z"),
+        )
+        self.assertEqual(
+            guac.scorecard_timestamp("2026-11-30T00:00:00.500000000Z"),
+            guac.scorecard_timestamp("2026-11-30T00:00:00.5Z"),
+        )
+        # Missing source type is rejected; explicit "git" is required.
+        self.assertEqual(
+            guac.source_repositories({"namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]}),
+            [],
+        )
+
+        pkg_purl, repo, dataset = self._minimal_mapped_dataset()
+        dataset["scorecards"][repo]["data"]["date"] = "2026-11-30T00:00:00.123456001Z"
+        with self.assertRaisesRegex(ValueError, "2026-11-30T00:00:00.123456001Z"):
+            self._run_ingest_with_gql(dataset, {
+                "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+                "IsDependency": [],
+                "HasSourceAt": [{
+                    "id": "h1",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]},
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                }],
+                "scorecards": [{
+                    "id": "sc-close-ns",
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                    "scorecard": {"timeScanned": "2026-11-30T00:00:00.123456999Z"},
+                }],
+                "CertifyVuln": [],
+            })
+
+    def test_grouped_backend_records_and_multiple_simultaneous_failures_remain_consistent(self):
+        k1 = {"system": "PYPI", "name": "requests", "version": "2.32.2"}
+        k2 = {"system": "PYPI", "name": "requests", "version": "2.32.3"}
+        p1, p2 = pilot.purl(k1), pilot.purl(k2)
+        repo = "github.com/psf/requests"
+        ev_time = "2026-12-11T09:00:00Z"
+        dataset = {
+            "collected_at": "2026-12-11T10:00:00Z",
+            "projects": [{"edges": []}],
+            "packages": {
+                p1: {
+                    "key": k1,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps1", "sha256": "m1"}},
+                    "osv": {"status": "ok", "ids": [], "evidence": {}},
+                    "artifact": {"status": "ok", "registry_purl": p1},
+                    "syft_observed": True,
+                },
+                p2: {
+                    "key": k2,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps2", "sha256": "m2"}},
+                    "osv": {"status": "ok", "ids": [], "evidence": {}},
+                    "artifact": {"status": "ok", "registry_purl": p2},
+                    "syft_observed": True,
+                },
+            },
+            "scorecards": {
+                repo: {
+                    "status": "ok",
+                    "data": {"score": 7.7, "date": "2026-12-01", "checks": []},
+                    "evidence": {"url": f"https://api.securityscorecards.dev/projects/{repo}", "sha256": "s1", "collected_at": ev_time},
+                }
+            },
+        }
+        # One grouped HasSourceAt object matching 2 mappings (source_associations == 1 < 2) plus duplicate Scorecard must pass.
+        _, verification = self._run_ingest_with_gql(dataset, {
+            "packages": [{"namespaces": [{"names": [{"versions": [{"purl": p1}, {"purl": p2}]}]}]}],
+            "IsDependency": [],
+            "HasSourceAt": [{
+                "id": "grouped-hsa",
+                "package": {"namespaces": [{"names": [{"versions": [{"purl": p1}, {"purl": p2}]}]}]},
+                "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+            }],
+            "scorecards": [
+                {
+                    "id": "sc-1",
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                    "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+                },
+                {
+                    "id": "sc-dup",
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                    "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+                },
+            ],
+            "CertifyVuln": [],
+        })
+        self.assertIs(verification["verified"], True)
+        self.assertEqual(verification["counts"]["source_associations"], 1)
+        self.assertEqual(verification["counts"]["expected_source_associations"], 2)
+        self.assertEqual(verification["counts"]["verified_source_associations"], 2)
+        self.assertEqual(verification["counts"]["missing_source_associations"], 0)
+        self.assertEqual(verification["counts"]["scorecards"], 2)
+        self.assertEqual(verification["counts"]["expected_scorecards"], 1)
+        self.assertEqual(verification["counts"]["verified_scorecards"], 1)
+        self.assertEqual(verification["counts"]["missing_scorecards"], 0)
+
+        # Simultaneous HasSourceAt (1 missing of 2) and Scorecard failure must report both consistently.
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(dataset), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+
+            class DualFailGQL:
+                def __init__(self, endpoint, output):
+                    pass
+
+                def call(self, query, variables=None):
+                    if "ingest" in query:
+                        return {}
+                    return {
+                        "packages": [{"namespaces": [{"names": [{"versions": [{"purl": p1}, {"purl": p2}]}]}]}],
+                        "IsDependency": [],
+                        "HasSourceAt": [{
+                            "id": "only-p1",
+                            "package": {"namespaces": [{"names": [{"versions": [{"purl": p1}]}]}]},
+                            "source": {"type": "git", "namespaces": [{"namespace": "github.com/psf", "names": [{"name": "requests"}]}]},
+                        }],
+                        "scorecards": [],
+                        "CertifyVuln": [],
+                    }
+
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", DualFailGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                with self.assertRaises(ValueError) as ctx:
+                    guac.ingest(args)
+            self.assertIn("source associations", str(ctx.exception))
+            self.assertIn("scorecards", str(ctx.exception))
+            failed = pilot.read_json(run_dir / "guac" / "verification.json")
+            self.assertIs(failed["verified"], False)
+            self.assertEqual(len(failed["failures"]), 2)
+            self.assertEqual(failed["counts"]["expected_source_associations"], 2)
+            self.assertEqual(failed["counts"]["verified_source_associations"], 1)
+            self.assertEqual(failed["counts"]["missing_source_associations"], 1)
+            self.assertEqual(failed["counts"]["expected_scorecards"], 1)
+            self.assertEqual(failed["counts"]["verified_scorecards"], 0)
+            self.assertEqual(failed["counts"]["missing_scorecards"], 1)
+            self.assertEqual(failed["missing_source_associations"], [{"purl": p2, "repository": repo}])
+            self.assertEqual(failed["missing_scorecards"], [{"repository": repo, "timeScanned": "2026-12-01T00:00:00Z"}])
 
 
 class GraphQLErrors(unittest.TestCase):

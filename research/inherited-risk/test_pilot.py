@@ -623,16 +623,22 @@ class MissingData(unittest.TestCase):
             saved = pilot.read_json(out_dir / "dataset.json")
 
         osv_calls = [call for call in mock_http.calls if isinstance(call, tuple) and call[0] == "https://api.osv.dev/v1/querybatch"]
-        self.assertEqual(len(osv_calls), 1)
+        self.assertEqual(len(osv_calls), 2)
         sent_queries = osv_calls[0][1]["queries"]
         self.assertEqual(len(sent_queries), 100)
         packages = saved["packages"]
         sorted_ids = sorted(packages)
         self.assertEqual(sent_queries, [pilot.osv_query(packages[identifier]["key"]) for identifier in sorted_ids])
+        self.assertEqual(
+            osv_calls[1][1]["queries"],
+            [{**pilot.osv_query(packages[sorted_ids[42]]["key"]), "page_token": "more-pages"}],
+        )
         self.assertEqual(sent_queries[0], {"package": {"name": "dep001", "ecosystem": "PyPI"}, "version": "1.0"})
         self.assertEqual(sent_queries[99], {"package": {"name": "root", "ecosystem": "PyPI"}, "version": "1.0"})
         self.assertEqual(packages[sorted_ids[0]]["osv"]["status"], "ok")
         self.assertEqual(packages[sorted_ids[0]]["osv"]["ids"], ["GHSA-first"])
+        self.assertNotIn("page_evidence", packages[sorted_ids[0]]["osv"])
+        self.assertNotIn("advisory_evidence", packages[sorted_ids[0]]["osv"])
         self.assertEqual(packages[sorted_ids[42]]["osv"]["status"], "unknown")
         self.assertIsNone(packages[sorted_ids[42]]["osv"]["ids"])
         self.assertEqual(packages[sorted_ids[43]]["osv"]["status"], "unknown")
@@ -1817,6 +1823,474 @@ class EncodingAndLineEndings(unittest.TestCase):
                 self.assertNotIn(b"\r", raw, filename)
                 self.assertTrue(raw.endswith(b"\n"), filename)
                 raw.decode("utf-8")
+
+
+class OsvBatchPagination(unittest.TestCase):
+    @staticmethod
+    def _ev(sha256, *, collected_at="2026-12-13T00:00:00Z", http_status=200, error=None, request=None):
+        ev = {
+            "url": "https://api.osv.dev/v1/querybatch",
+            "http_status": http_status,
+            "error": error,
+            "collected_at": collected_at,
+            "sha256": sha256,
+        }
+        if request is not None:
+            ev["request"] = request
+        return ev
+
+    class RecordingHTTP:
+        def __init__(self, handler):
+            self.handler = handler
+            self.calls = []
+
+        def json(self, url, payload=None):
+            self.calls.append((url, copy.deepcopy(payload)))
+            return self.handler(url, payload)
+
+    def test_one_paginated_query_and_non_paginated_record_shape(self):
+        identifiers = [f"pkg:npm/dep-{i:03d}@1.0.0" for i in range(100)]
+        p1 = self._ev("p1", collected_at="2026-12-13T00:00:01Z")
+        p2 = self._ev("p2", collected_at="2026-12-13T00:00:02Z")
+        calls = []
+
+        def handler(url, payload):
+            calls.append(payload)
+            if len(calls) == 1:
+                results = [{} for _ in range(100)]
+                results[0] = {"vulns": [{"id": "GHSA-000"}]}
+                results[42] = {"vulns": [{"id": "GHSA-042-a"}], "next_page_token": "tok-42"}
+                results[99] = {"vulns": [{"id": "GHSA-099"}]}
+                return {"status": "ok", "evidence": dict(p1), "data": {"results": results}}
+            self.assertEqual(payload, {"queries": [{"package": {"purl": identifiers[42]}, "page_token": "tok-42"}]})
+            return {"status": "ok", "evidence": dict(p2), "data": {"results": [{"vulns": [{"id": "GHSA-042-b"}]}]}}
+
+        res = pilot.fetch_osv_batches(self.RecordingHTTP(handler), identifiers)
+        self.assertEqual(len(calls), 2)
+        # Non-paginated records keep exact existing shape (no page_evidence or advisory_evidence).
+        self.assertEqual(set(res[identifiers[0]].keys()), {"status", "ids", "evidence"})
+        self.assertEqual(res[identifiers[0]], {"status": "ok", "ids": ["GHSA-000"], "evidence": p1})
+        self.assertEqual(set(res[identifiers[1]].keys()), {"status", "ids", "evidence"})
+        self.assertEqual(res[identifiers[1]], {"status": "ok", "ids": [], "evidence": p1})
+        self.assertEqual(res[identifiers[99]], {"status": "ok", "ids": ["GHSA-099"], "evidence": p1})
+        # Paginated record retains page-specific provenance per advisory and points evidence to last successful page.
+        paged = res[identifiers[42]]
+        self.assertEqual(paged["status"], "ok")
+        self.assertEqual(paged["ids"], ["GHSA-042-a", "GHSA-042-b"])
+        self.assertEqual(paged["evidence"], p2)
+        self.assertEqual(paged["page_evidence"], [p1, p2])
+        self.assertEqual(paged["advisory_evidence"], {"GHSA-042-a": p1, "GHSA-042-b": p2})
+
+    def test_mixed_case_and_scoped_npm_initial_and_continuation_use_osv_query(self):
+        haraka = key("Haraka", "2.8.8", "NPM")
+        scoped = key("@Scope/Pkg", "1.0.0", "NPM")
+        clean_npm = key("express", "5.3.0", "NPM")
+        pypi_pkg = key("Requests", "2.32.3", "PYPI")
+        all_keys = [haraka, scoped, clean_npm, pypi_pkg]
+        nodes = [{"versionKey": haraka, "relation": "SELF"}] + [
+            {"versionKey": dep, "relation": "DIRECT"} for dep in all_keys[1:]
+        ]
+        ev = self._ev("meta-ev")
+        p1 = self._ev("osv-p1", collected_at="2026-12-13T00:00:01Z")
+        p2 = self._ev("osv-p2", collected_at="2026-12-13T00:00:02Z")
+        osv_url = "https://api.osv.dev/v1/querybatch"
+        responses = {
+            pilot.dependency_url(haraka) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": nodes, "edges": [{"fromNode": 0, "toNode": i} for i in range(1, 4)]},
+            },
+        }
+        for dep in all_keys:
+            responses[pilot.dependency_url(dep)] = {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}}
+
+        osv_payloads = []
+
+        class CollectingHTTP(MockHTTP):
+            def json(self, url, payload=None):
+                if url == osv_url:
+                    osv_payloads.append(copy.deepcopy(payload))
+                    if len(osv_payloads) == 1:
+                        # Sorted pURL order: @scope/pkg, express, haraka, requests
+                        return {
+                            "status": "ok",
+                            "evidence": dict(p1),
+                            "data": {
+                                "results": [
+                                    {"vulns": [{"id": "GHSA-scope-1"}], "next_page_token": "tok-scope"},
+                                    {},
+                                    {"vulns": [{"id": "GHSA-haraka-1"}], "next_page_token": "tok-haraka"},
+                                    {},
+                                ]
+                            },
+                        }
+                    return {
+                        "status": "ok",
+                        "evidence": dict(p2),
+                        "data": {
+                            "results": [
+                                {"vulns": [{"id": "GHSA-scope-2"}]},
+                                {"vulns": [{"id": "GHSA-haraka-2"}]},
+                            ]
+                        },
+                    }
+                return super().json(url, payload)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            sample_path = tmp_path / "sample.json"
+            sample_path.write_text(json.dumps({"projects": [haraka]}), encoding="utf-8")
+            out_dir = tmp_path / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(json.dumps({"artifacts": []}))
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}))
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=CollectingHTTP(responses)), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "unavailable", "reason": "skip"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            saved = pilot.read_json(out_dir / "dataset.json")
+
+        self.assertEqual(len(osv_payloads), 2)
+        self.assertEqual(
+            osv_payloads[0],
+            {
+                "queries": [
+                    {"package": {"name": "@Scope/Pkg", "ecosystem": "npm"}, "version": "1.0.0"},
+                    {"package": {"name": "express", "ecosystem": "npm"}, "version": "5.3.0"},
+                    {"package": {"name": "Haraka", "ecosystem": "npm"}, "version": "2.8.8"},
+                    {"package": {"name": "Requests", "ecosystem": "PyPI"}, "version": "2.32.3"},
+                ]
+            },
+        )
+        self.assertEqual(
+            osv_payloads[1],
+            {
+                "queries": [
+                    {"package": {"name": "@Scope/Pkg", "ecosystem": "npm"}, "version": "1.0.0", "page_token": "tok-scope"},
+                    {"package": {"name": "Haraka", "ecosystem": "npm"}, "version": "2.8.8", "page_token": "tok-haraka"},
+                ]
+            },
+        )
+        for req in osv_payloads[0]["queries"] + osv_payloads[1]["queries"]:
+            self.assertNotIn("purl", req["package"])
+
+        haraka_osv = saved["packages"]["pkg:npm/haraka@2.8.8"]["osv"]
+        self.assertEqual(haraka_osv["status"], "ok")
+        self.assertEqual(haraka_osv["ids"], ["GHSA-haraka-1", "GHSA-haraka-2"])
+        self.assertEqual(haraka_osv["evidence"], p2)
+        self.assertEqual(haraka_osv["advisory_evidence"], {"GHSA-haraka-1": p1, "GHSA-haraka-2": p2})
+        scoped_osv = saved["packages"]["pkg:npm/%40scope/pkg@1.0.0"]["osv"]
+        self.assertEqual(scoped_osv["advisory_evidence"], {"GHSA-scope-1": p1, "GHSA-scope-2": p2})
+
+    def test_page_two_failure_preserves_page_one_as_primary_and_advisory_evidence(self):
+        identifiers = ["pkg:npm/inc-hit@1.0.0", "pkg:npm/empty-fail@1.0.0", "pkg:npm/paged-ok@1.0.0"]
+        p1 = self._ev("b1", collected_at="2026-12-13T00:00:01Z")
+        p2 = self._ev("b2-err", collected_at="2026-12-13T00:00:02Z")
+        step = [0]
+
+        def handler(url, payload):
+            step[0] += 1
+            if step[0] == 1:
+                return {
+                    "status": "ok",
+                    "evidence": dict(p1),
+                    "data": {
+                        "results": [
+                            {"vulns": [{"id": "GHSA-part1"}], "next_page_token": "tok-hit"},
+                            {"next_page_token": "tok-empty"},
+                            {"vulns": [{"id": "GHSA-ok-1"}], "next_page_token": "tok-ok"},
+                        ]
+                    },
+                }
+            return {
+                "status": "ok",
+                "evidence": dict(p2),
+                "data": {
+                    "results": [
+                        {"error": "continuation timed out"},
+                        {"error": "continuation timed out"},
+                        {"vulns": [{"id": "GHSA-ok-2"}]},
+                    ]
+                },
+            }
+
+        res = pilot.fetch_osv_batches(self.RecordingHTTP(handler), identifiers)
+        inc_hit = res["pkg:npm/inc-hit@1.0.0"]
+        self.assertEqual(inc_hit["status"], "incomplete")
+        self.assertEqual(inc_hit["ids"], ["GHSA-part1"])
+        self.assertEqual(inc_hit["evidence"], p1)
+        self.assertEqual(inc_hit["page_evidence"], [p1, p2])
+        self.assertEqual(inc_hit["advisory_evidence"], {"GHSA-part1": p1})
+
+        empty_fail = res["pkg:npm/empty-fail@1.0.0"]
+        self.assertEqual(empty_fail["status"], "unknown")
+        self.assertIsNone(empty_fail["ids"])
+        self.assertEqual(empty_fail["evidence"], p1)
+        self.assertEqual(empty_fail["page_evidence"], [p1, p2])
+        self.assertEqual(empty_fail["advisory_evidence"], {})
+
+        paged_ok = res["pkg:npm/paged-ok@1.0.0"]
+        self.assertEqual(paged_ok["status"], "ok")
+        self.assertEqual(paged_ok["ids"], ["GHSA-ok-1", "GHSA-ok-2"])
+        self.assertEqual(paged_ok["evidence"], p2)
+        self.assertEqual(paged_ok["advisory_evidence"], {"GHSA-ok-1": p1, "GHSA-ok-2": p2})
+
+    def test_duplicate_advisories_and_three_page_partial_retain_first_seen_and_last_ok_evidence(self):
+        identifiers = ["pkg:npm/multi@1.0.0"]
+        p1 = self._ev("p1", collected_at="2026-12-13T00:00:01Z")
+        p2 = self._ev("p2", collected_at="2026-12-13T00:00:02Z")
+        p3 = self._ev("p3-fail", collected_at="2026-12-13T00:00:03Z", http_status=503, error="HTTP 503")
+        step = [0]
+
+        def handler(url, payload):
+            step[0] += 1
+            if step[0] == 1:
+                return {
+                    "status": "ok",
+                    "evidence": dict(p1),
+                    "data": {"results": [{"vulns": [{"id": "GHSA-dup"}, {"id": "GHSA-one"}], "next_page_token": "t2"}]},
+                }
+            if step[0] == 2:
+                return {
+                    "status": "ok",
+                    "evidence": dict(p2),
+                    "data": {"results": [{"vulns": [{"id": "GHSA-dup"}, {"id": "GHSA-two"}], "next_page_token": "t3"}]},
+                }
+            return {"status": "error", "evidence": dict(p3), "data": None}
+
+        res = pilot.fetch_osv_batches(self.RecordingHTTP(handler), identifiers)["pkg:npm/multi@1.0.0"]
+        self.assertEqual(res["status"], "incomplete")
+        self.assertEqual(res["ids"], ["GHSA-dup", "GHSA-one", "GHSA-two"])
+        self.assertEqual(res["evidence"], p2)
+        self.assertEqual(res["page_evidence"], [p1, p2, p3])
+        self.assertEqual(res["advisory_evidence"], {"GHSA-dup": p1, "GHSA-one": p1, "GHSA-two": p2})
+
+    def test_malformed_continuation_responses_preserve_page_one_and_partial_ids(self):
+        identifiers = ["pkg:npm/with-hit@1.0.0", "pkg:npm/no-hit@1.0.0"]
+        p1 = self._ev("i1", collected_at="2026-12-13T00:00:01Z")
+        initial_ok = {
+            "status": "ok",
+            "evidence": dict(p1),
+            "data": {
+                "results": [
+                    {"vulns": [{"id": "GHSA-partial"}], "next_page_token": "t1"},
+                    {"next_page_token": "t2"},
+                ]
+            },
+        }
+        bad_continuations = [
+            {"status": "error", "evidence": self._ev("err", http_status=503, error="HTTP 503"), "data": None},
+            {"status": "invalid", "evidence": self._ev("inv", http_status=200, error="Invalid JSON"), "data": None},
+            {"status": "ok", "evidence": self._ev("short"), "data": {"results": [{}]}},
+            {"status": "ok", "evidence": self._ev("notlist"), "data": {"results": "bad"}},
+            {
+                "status": "ok",
+                "evidence": self._ev("baditems"),
+                "data": {"results": [{"vulns": [{"id": "  "}]}, {"next_page_token": "   "}]},
+            },
+        ]
+        for bad in bad_continuations:
+            step = [0]
+
+            def handler(url, payload, bad_resp=bad):
+                step[0] += 1
+                return initial_ok if step[0] == 1 else copy.deepcopy(bad_resp)
+
+            res = pilot.fetch_osv_batches(self.RecordingHTTP(handler), identifiers)
+            hit = res["pkg:npm/with-hit@1.0.0"]
+            self.assertEqual(hit["status"], "incomplete")
+            self.assertEqual(hit["ids"], ["GHSA-partial"])
+            self.assertEqual(hit["evidence"], p1)
+            self.assertEqual(hit["page_evidence"], [p1, bad["evidence"]])
+            self.assertEqual(hit["advisory_evidence"], {"GHSA-partial": p1})
+            miss = res["pkg:npm/no-hit@1.0.0"]
+            self.assertEqual(miss["status"], "unknown")
+            self.assertIsNone(miss["ids"])
+            self.assertEqual(miss["evidence"], p1)
+            self.assertEqual(miss["page_evidence"], [p1, bad["evidence"]])
+            self.assertEqual(miss["advisory_evidence"], {})
+
+    def test_token_cycles_and_max_page_limit(self):
+        c1 = self._ev("cy1", collected_at="2026-12-13T00:00:01Z")
+        c2 = self._ev("cy2", collected_at="2026-12-13T00:00:02Z")
+        cycle_calls = [0]
+
+        def cycle_handler(url, payload):
+            cycle_calls[0] += 1
+            if cycle_calls[0] == 1:
+                return {
+                    "status": "ok",
+                    "evidence": dict(c1),
+                    "data": {
+                        "results": [
+                            {"vulns": [{"id": "GHSA-cy1"}], "next_page_token": "tok-loop"},
+                            {"next_page_token": "tok-empty-loop"},
+                        ]
+                    },
+                }
+            return {
+                "status": "ok",
+                "evidence": dict(c2),
+                "data": {
+                    "results": [
+                        {"vulns": [{"id": "GHSA-cy2"}], "next_page_token": "tok-loop"},
+                        {"next_page_token": "tok-empty-loop"},
+                    ]
+                },
+            }
+
+        res_cycle = pilot.fetch_osv_batches(
+            self.RecordingHTTP(cycle_handler),
+            ["pkg:npm/cycle-hit@1.0.0", "pkg:npm/cycle-empty@1.0.0"],
+            max_pages=10,
+        )
+        self.assertEqual(cycle_calls[0], 2)
+        cy_hit = res_cycle["pkg:npm/cycle-hit@1.0.0"]
+        self.assertEqual(cy_hit["status"], "incomplete")
+        self.assertEqual(cy_hit["ids"], ["GHSA-cy1", "GHSA-cy2"])
+        self.assertEqual(cy_hit["evidence"], c2)
+        self.assertEqual(cy_hit["advisory_evidence"], {"GHSA-cy1": c1, "GHSA-cy2": c2})
+        self.assertEqual(res_cycle["pkg:npm/cycle-empty@1.0.0"]["status"], "unknown")
+        self.assertIsNone(res_cycle["pkg:npm/cycle-empty@1.0.0"]["ids"])
+
+        cap_calls = [0]
+        cap_evs = [self._ev(f"cap{i}", collected_at=f"2026-12-13T00:00:0{i}Z") for i in range(1, 5)]
+
+        def cap_handler(url, payload):
+            cap_calls[0] += 1
+            n = cap_calls[0]
+            return {
+                "status": "ok",
+                "evidence": dict(cap_evs[n - 1]),
+                "data": {"results": [{"vulns": [{"id": f"GHSA-p{n}"}], "next_page_token": f"tok-{n}"}]},
+            }
+
+        res_cap = pilot.fetch_osv_batches(self.RecordingHTTP(cap_handler), ["pkg:npm/capped@1.0.0"], max_pages=3)
+        self.assertEqual(cap_calls[0], 3)
+        capped = res_cap["pkg:npm/capped@1.0.0"]
+        self.assertEqual(capped["status"], "incomplete")
+        self.assertEqual(capped["ids"], ["GHSA-p1", "GHSA-p2", "GHSA-p3"])
+        self.assertEqual(capped["evidence"], cap_evs[2])
+        self.assertEqual(
+            capped["advisory_evidence"],
+            {"GHSA-p1": cap_evs[0], "GHSA-p2": cap_evs[1], "GHSA-p3": cap_evs[2]},
+        )
+
+    def test_analyze_and_export_preserve_incomplete_results_and_strip_requests(self):
+        self.assertFalse(pilot.has_osv_matches({"status": "ok", "ids": []}))
+        self.assertTrue(pilot.has_osv_matches({"status": "ok", "ids": ["GHSA-full"]}))
+        self.assertTrue(pilot.has_osv_matches({"status": "incomplete", "ids": ["GHSA-part"]}))
+        self.assertFalse(pilot.has_osv_matches({"status": "incomplete", "ids": []}))
+        self.assertFalse(pilot.has_osv_matches({"status": "unknown", "ids": None}))
+
+        graph_a = {
+            "root": "pkg:npm/root-a@1.0.0",
+            "status": "ok",
+            "errors": [],
+            "nodes": [
+                {"purl": "pkg:npm/root-a@1.0.0", "key": key("root-a", "1.0.0", "NPM"), "depth": 0},
+                {"purl": "pkg:npm/clean@1.0.0", "key": key("clean", "1.0.0", "NPM"), "depth": 1},
+                {"purl": "pkg:npm/part-hit@1.0.0", "key": key("part-hit", "1.0.0", "NPM"), "depth": 1},
+                {"purl": "pkg:npm/part-empty@1.0.0", "key": key("part-empty", "1.0.0", "NPM"), "depth": 1},
+            ],
+            "edges": [
+                {"from": "pkg:npm/root-a@1.0.0", "to": "pkg:npm/clean@1.0.0"},
+                {"from": "pkg:npm/root-a@1.0.0", "to": "pkg:npm/part-hit@1.0.0"},
+                {"from": "pkg:npm/root-a@1.0.0", "to": "pkg:npm/part-empty@1.0.0"},
+            ],
+        }
+        graph_b = {
+            "root": "pkg:npm/root-b@1.0.0",
+            "status": "ok",
+            "errors": [],
+            "nodes": [
+                {"purl": "pkg:npm/root-b@1.0.0", "key": key("root-b", "1.0.0", "NPM"), "depth": 0},
+                {"purl": "pkg:npm/part-hit@1.0.0", "key": key("part-hit", "1.0.0", "NPM"), "depth": 1},
+            ],
+            "edges": [{"from": "pkg:npm/root-b@1.0.0", "to": "pkg:npm/part-hit@1.0.0"}],
+        }
+        req = {"queries": [{"package": {"name": "part-hit", "ecosystem": "npm"}, "version": "1.0.0"}]}
+        p1 = self._ev("b1", collected_at="2026-12-13T00:00:01Z", request=req)
+        p2 = self._ev("b2-err", collected_at="2026-12-13T00:00:02Z", http_status=503, error="HTTP 503", request=req)
+        plain_osv_ev = self._ev("b0", request=req)
+        get_ev = {"url": "https://api.deps.dev", "http_status": 200, "error": None, "collected_at": "2026-12-13T00:00:00Z", "sha256": "get0", "request": None}
+        dataset = {
+            "schema_version": 1,
+            "collector_version": pilot.VERSION,
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [graph_a, graph_b],
+            "packages": {
+                "pkg:npm/root-a@1.0.0": {"key": key("root-a", "1.0.0", "NPM"), "mapping": {"repository": "github.com/org/high", "status": "mapped"}, "metadata": {"evidence": dict(get_ev)}, "osv": {"status": "ok", "ids": [], "evidence": dict(plain_osv_ev)}, "artifact": {"status": "ok"}, "syft_observed": True},
+                "pkg:npm/root-b@1.0.0": {"key": key("root-b", "1.0.0", "NPM"), "mapping": {"repository": "github.com/org/high", "status": "mapped"}, "metadata": {"evidence": dict(get_ev)}, "osv": {"status": "ok", "ids": [], "evidence": dict(plain_osv_ev)}, "artifact": {"status": "ok"}, "syft_observed": True},
+                "pkg:npm/clean@1.0.0": {"key": key("clean", "1.0.0", "NPM"), "mapping": {"repository": "github.com/org/high", "status": "mapped"}, "metadata": {"evidence": dict(get_ev)}, "osv": {"status": "ok", "ids": [], "evidence": dict(plain_osv_ev)}, "artifact": {"status": "ok"}, "syft_observed": True},
+                "pkg:npm/part-hit@1.0.0": {
+                    "key": key("part-hit", "1.0.0", "NPM"),
+                    "mapping": {"repository": "github.com/org/high", "status": "mapped"},
+                    "metadata": {"evidence": dict(get_ev)},
+                    "osv": {
+                        "status": "incomplete",
+                        "ids": ["GHSA-partial"],
+                        "evidence": dict(p1),
+                        "page_evidence": [dict(p1), dict(p2)],
+                        "advisory_evidence": {"GHSA-partial": dict(p1)},
+                    },
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                },
+                "pkg:npm/part-empty@1.0.0": {
+                    "key": key("part-empty", "1.0.0", "NPM"),
+                    "mapping": {"repository": "github.com/org/high", "status": "mapped"},
+                    "metadata": {"evidence": dict(get_ev)},
+                    "osv": {
+                        "status": "incomplete",
+                        "ids": [],
+                        "evidence": dict(p1),
+                        "page_evidence": [dict(p1), dict(p2)],
+                        "advisory_evidence": {},
+                    },
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                },
+            },
+            "scorecards": {
+                "github.com/org/high": {"status": "ok", "data": {"score": 8.0, "date": "2026-12-01", "checks": []}, "evidence": dict(get_ev)},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "run"
+            exp_dir = Path(tmp) / "export"
+            pilot.write_json(run_dir / "dataset.json", dataset)
+            analysis = pilot.analyze_dataset(dataset, run_dir, 7, 5)
+            by_root = {p["root"]: p for p in analysis["projects"]}
+            self.assertEqual(by_root["pkg:npm/root-a@1.0.0"]["osv_matched_dependencies"], 1)
+            self.assertEqual(by_root["pkg:npm/root-a@1.0.0"]["unknown_osv"], 2)
+            self.assertEqual(analysis["shared_observed_signals"][0]["purl"], "pkg:npm/part-hit@1.0.0")
+            row = next(r for r in analysis["threshold_sensitivity"] if r["good_at_least"] == 7 and r["low_below"] == 5)
+            self.assertEqual(row["eligible_roots"], 2)
+            self.assertEqual(row["roots_with_observed_signal"], 2)
+            self.assertEqual(row["eligible_roots_with_unknown_osv_results"], 2)
+
+            with patch.object(sys, "argv", ["pilot.py", "export", "--run", str(run_dir), "--output", str(exp_dir)]):
+                pilot.main()
+            exported_text = (exp_dir / "dataset.json").read_text(encoding="utf-8")
+            self.assertNotIn('"queries"', exported_text)
+            exported_pkgs = pilot.read_json(exp_dir / "dataset.json")["packages"]
+            for pkg in exported_pkgs.values():
+                self.assertNotIn("request", pkg["osv"]["evidence"])
+                for page_ev in pkg["osv"].get("page_evidence") or []:
+                    self.assertNotIn("request", page_ev)
+                for adv_ev in (pkg["osv"].get("advisory_evidence") or {}).values():
+                    self.assertNotIn("request", adv_ev)
+            exported_hit_osv = exported_pkgs["pkg:npm/part-hit@1.0.0"]["osv"]
+            self.assertEqual(exported_hit_osv["evidence"]["sha256"], "b1")
+            self.assertEqual(exported_hit_osv["page_evidence"][1]["sha256"], "b2-err")
+            self.assertEqual(exported_hit_osv["advisory_evidence"]["GHSA-partial"]["sha256"], "b1")
 
 
 if __name__ == "__main__":

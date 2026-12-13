@@ -433,31 +433,60 @@ def fetch_scorecard(http, repo):
     }
 
 
-def valid_osv_entry(result):
-    """Return True if a single OSV batch result entry is complete and well-formed."""
+def _build_osv_query(identifier, package_keys=None, page_token=None):
+    """Build an OSV batch query using osv_query(key) when available, else pURL fallback."""
+    if package_keys is not None:
+        query = osv_query(package_keys[identifier])
+    else:
+        query = {"package": {"purl": identifier}}
+    if page_token is not None:
+        query = {**query, "page_token": page_token}
+    return query
+
+
+def parse_osv_entry(result):
+    """Parse a single OSV batch entry into (ok, advisory_ids, next_page_token)."""
     if not isinstance(result, dict):
-        return False
-    if ("error" in result and result["error"] is not None) or result.get("next_page_token"):
-        return False  # Unknown until every page is obtained; never report these as clean.
+        return False, None, None
+    if "error" in result and result["error"] is not None:
+        return False, None, None
+    token = result.get("next_page_token")
+    if token is not None and (not isinstance(token, str) or (token != "" and not token.strip())):
+        return False, None, None
+    vulns = result.get("vulns", [])
     if "vulns" in result and (
-        not isinstance(result["vulns"], list)
+        not isinstance(vulns, list)
         or any(
             not isinstance(v, dict)
             or not isinstance(v.get("id"), str)
             or not v["id"].strip()
-            for v in result["vulns"]
+            for v in vulns
         )
     ):
-        return False
-    return True
+        return False, None, None
+    return True, sorted({v["id"] for v in vulns}), token or None
+
+
+def _osv_batch_results(response, expected):
+    """Validate an OSV batch response envelope and return its ordered results list."""
+    if not isinstance(response, dict) or response.get("status") != "ok" or not isinstance(response.get("data"), dict):
+        return None
+    results = response["data"].get("results")
+    if not isinstance(results, list) or len(results) != expected:
+        return None
+    return results
+
+
+def valid_osv_entry(result):
+    """Return True if a single OSV batch result entry is complete and well-formed."""
+    ok, _, token = parse_osv_entry(result)
+    return ok and token is None
 
 
 def osv_batch_entries(response, expected):
     """Validate an OSV batch response per entry, preserving valid items when length matches."""
-    if response.get("status") != "ok" or not isinstance(response.get("data"), dict):
-        return None
-    results = response["data"].get("results")
-    if not isinstance(results, list) or len(results) != expected:
+    results = _osv_batch_results(response, expected)
+    if results is None:
         return None
     return [result if valid_osv_entry(result) else None for result in results]
 
@@ -467,6 +496,141 @@ def valid_osv_results(response, expected):
     if entries is None or any(entry is None for entry in entries):
         return None
     return entries
+
+
+def _partial_osv_record(seen_ids, evidence, page_evidence, advisory_evidence=None):
+    """Build an incomplete or unknown OSV record without overwriting primary evidence."""
+    if seen_ids:
+        return {
+            "status": "incomplete",
+            "ids": sorted(seen_ids),
+            "evidence": evidence,
+            "page_evidence": page_evidence,
+            "advisory_evidence": advisory_evidence if advisory_evidence is not None else {},
+        }
+    return {
+        "status": "unknown",
+        "ids": None,
+        "evidence": evidence,
+        "page_evidence": page_evidence,
+        "advisory_evidence": {},
+    }
+
+
+def fetch_osv_batches(http, identifiers, *, package_keys=None, batch_size=100, max_pages=20):
+    """Query OSV /v1/querybatch with per-entry isolation and bounded per-query pagination."""
+    out = {}
+    url = "https://api.osv.dev/v1/querybatch"
+    for offset in range(0, len(identifiers), batch_size):
+        batch = identifiers[offset:offset + batch_size]
+        response = http.json(
+            url,
+            {"queries": [_build_osv_query(identifier, package_keys) for identifier in batch]},
+        )
+        results = _osv_batch_results(response, len(batch))
+        if results is None:
+            for identifier in batch:
+                out[identifier] = {"status": "unknown", "ids": None, "evidence": dict(response["evidence"])}
+            continue
+
+        pending = []
+        seen_ids = {}
+        seen_tokens = {}
+        pages = {}
+        page_evidences = {}
+        last_ok_evidence = {}
+        advisory_evidences = {}
+        page1_ev = dict(response["evidence"])
+        for identifier, entry in zip(batch, results):
+            ok, entry_ids, token = parse_osv_entry(entry)
+            if not ok:
+                out[identifier] = {"status": "unknown", "ids": None, "evidence": dict(page1_ev)}
+            elif token:
+                seen_ids[identifier] = set(entry_ids)
+                seen_tokens[identifier] = {token}
+                pages[identifier] = 1
+                page_evidences[identifier] = [dict(page1_ev)]
+                last_ok_evidence[identifier] = dict(page1_ev)
+                advisory_evidences[identifier] = {
+                    advisory_id: dict(page1_ev) for advisory_id in entry_ids
+                }
+                pending.append((identifier, token))
+            else:
+                out[identifier] = {"status": "ok", "ids": entry_ids, "evidence": dict(page1_ev)}
+
+        while pending:
+            next_pending = []
+            for p_offset in range(0, len(pending), batch_size):
+                chunk = pending[p_offset:p_offset + batch_size]
+                active = []
+                for identifier, token in chunk:
+                    if pages[identifier] >= max_pages:
+                        out[identifier] = _partial_osv_record(
+                            seen_ids[identifier],
+                            last_ok_evidence[identifier],
+                            page_evidences[identifier],
+                            advisory_evidences[identifier],
+                        )
+                    else:
+                        active.append((identifier, token))
+                if not active:
+                    continue
+                next_resp = http.json(
+                    url,
+                    {
+                        "queries": [
+                            _build_osv_query(identifier, package_keys, page_token=token)
+                            for identifier, token in active
+                        ]
+                    },
+                )
+                next_results = _osv_batch_results(next_resp, len(active))
+                if next_results is None:
+                    for identifier, _ in active:
+                        out[identifier] = _partial_osv_record(
+                            seen_ids[identifier],
+                            last_ok_evidence[identifier],
+                            page_evidences[identifier] + [dict(next_resp["evidence"])],
+                            advisory_evidences[identifier],
+                        )
+                    continue
+                for (identifier, _), entry in zip(active, next_results):
+                    pages[identifier] += 1
+                    page_ev = dict(next_resp["evidence"])
+                    page_evidences[identifier].append(page_ev)
+                    ok, entry_ids, next_token = parse_osv_entry(entry)
+                    if not ok:
+                        out[identifier] = _partial_osv_record(
+                            seen_ids[identifier],
+                            last_ok_evidence[identifier],
+                            page_evidences[identifier],
+                            advisory_evidences[identifier],
+                        )
+                        continue
+                    last_ok_evidence[identifier] = dict(page_ev)
+                    seen_ids[identifier].update(entry_ids)
+                    for advisory_id in entry_ids:
+                        advisory_evidences[identifier].setdefault(advisory_id, dict(page_ev))
+                    if not next_token:
+                        out[identifier] = {
+                            "status": "ok",
+                            "ids": sorted(seen_ids[identifier]),
+                            "evidence": last_ok_evidence[identifier],
+                            "page_evidence": page_evidences[identifier],
+                            "advisory_evidence": advisory_evidences[identifier],
+                        }
+                    elif next_token in seen_tokens[identifier] or pages[identifier] >= max_pages:
+                        out[identifier] = _partial_osv_record(
+                            seen_ids[identifier],
+                            last_ok_evidence[identifier],
+                            page_evidences[identifier],
+                            advisory_evidences[identifier],
+                        )
+                    else:
+                        seen_tokens[identifier].add(next_token)
+                        next_pending.append((identifier, next_token))
+            pending = next_pending
+    return out
 
 
 def scorecard_checks(response):
@@ -612,20 +776,10 @@ def collect(args):
         for repo, response in zip(repositories, responses):
             scorecards[repo] = response
     identifiers = sorted(packages)
-    for offset in range(0, len(identifiers), 100):
-        batch = identifiers[offset:offset + 100]
-        response = http.json(
-            "https://api.osv.dev/v1/querybatch",
-            {"queries": [osv_query(packages[identifier]["key"]) for identifier in batch]},
-        )
-        entries = osv_batch_entries(response, len(batch))
-        for index, identifier in enumerate(batch):
-            entry = None if entries is None else entries[index]
-            packages[identifier]["osv"] = {
-                "status": "ok" if entry is not None else "unknown",
-                "ids": sorted({v["id"] for v in entry.get("vulns", [])}) if entry is not None else None,
-                "evidence": response["evidence"],
-            }
+    package_keys = {identifier: packages[identifier]["key"] for identifier in identifiers}
+    osv_results = fetch_osv_batches(http, identifiers, package_keys=package_keys)
+    for identifier in identifiers:
+        packages[identifier]["osv"] = osv_results[identifier]
 
     print(f"Collecting distribution metadata: {len(packages)} package versions", flush=True)
     def download_job(item):
@@ -730,6 +884,16 @@ def deduplicate_project_graphs(raw_projects):
     return unique + skipped_unnamed
 
 
+def has_osv_matches(osv):
+    """Return True when an OSV record carries confirmed advisory IDs, including incomplete pagination."""
+    return (
+        isinstance(osv, dict)
+        and osv.get("status") in ("ok", "incomplete")
+        and isinstance(osv.get("ids"), list)
+        and bool(osv["ids"])
+    )
+
+
 def analyze_dataset(data, output, good, low, max_depth=None):
     packages, cards = data["packages"], data["scorecards"]
     unique_projects = deduplicate_project_graphs(data["projects"])
@@ -771,7 +935,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
             score = scorecard_value(cards.get(repo, {}))
             osv = package["osv"]
             weak = score is not None and score < low
-            matched = osv["status"] == "ok" and bool(osv["ids"])
+            matched = has_osv_matches(osv)
             observation = syft_observation(package)
             syft_unobserved = observation is False
             syft_not_evaluated = observation is None
@@ -851,7 +1015,7 @@ def analyze_dataset(data, output, good, low, max_depth=None):
                         continue
                     package = packages[node["purl"]]
                     score = scorecard_value(cards.get(package["mapping"]["repository"], {}))
-                    if (score is not None and score < cutoff) or (package["osv"]["status"] == "ok" and package["osv"]["ids"]):
+                    if (score is not None and score < cutoff) or has_osv_matches(package["osv"]):
                         exposed += 1
                         break
             sensitivity.append({"good_at_least": high, "low_below": cutoff, "eligible_roots": len(eligible), "roots_with_observed_signal": exposed,
@@ -933,7 +1097,15 @@ def main():
             package["metadata"].pop("data", None)
             # The batch request is already recoverable from all dataset pURLs.
             # Do not repeat the same list of 80 queries in all 80 package rows.
-            package["osv"]["evidence"].pop("request", None)
+            osv = package["osv"]
+            if isinstance(osv.get("evidence"), dict):
+                osv["evidence"].pop("request", None)
+            for page_ev in osv.get("page_evidence") or []:
+                if isinstance(page_ev, dict):
+                    page_ev.pop("request", None)
+            for adv_ev in (osv.get("advisory_evidence") or {}).values():
+                if isinstance(adv_ev, dict):
+                    adv_ev.pop("request", None)
         for card in data["scorecards"].values():
             if card["status"] == "ok" and isinstance(card["data"], dict):
                 card["data"] = {k: v for k, v in card["data"].items() if k in ("date", "repo", "scorecard", "score", "checks")}

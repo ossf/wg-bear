@@ -802,5 +802,597 @@ class GraphQLErrors(unittest.TestCase):
                     client.call("{packages(pkgSpec:{}){id}}")
 
 
+class OsvAdvisoryProvenance(unittest.TestCase):
+    def test_ingest_attaches_per_advisory_provenance_and_includes_incomplete_findings(self):
+        self.assertIs(guac.has_osv_matches, pilot.has_osv_matches)
+        plain_key = {"system": "NPM", "name": "plain-pkg", "version": "1.0.0"}
+        paged_key = {"system": "NPM", "name": "Haraka", "version": "2.8.8"}
+        inc_key = {"system": "NPM", "name": "@Scope/Partial", "version": "1.0.0"}
+        inc_empty_key = {"system": "NPM", "name": "empty-inc", "version": "1.0.0"}
+        plain_purl = pilot.purl(plain_key)
+        paged_purl = pilot.purl(paged_key)
+        inc_purl = pilot.purl(inc_key)
+        inc_empty_purl = pilot.purl(inc_empty_key)
+
+        repo = "github.com/org/shared"
+        t0, s0 = "2026-12-13T00:00:00Z", "0" * 64
+        t1, s1 = "2026-12-13T00:00:01Z", "1" * 64
+        t2, s2 = "2026-12-13T00:00:02Z", "2" * 64
+        t_err, s_err = "2026-12-13T00:00:03Z", "3" * 64
+        ev0 = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t0, "sha256": s0}
+        ev1 = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t1, "sha256": s1}
+        ev2 = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t2, "sha256": s2}
+        ev_err = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t_err, "sha256": s_err, "error": "HTTP 503"}
+
+        meta_ev = {"url": "https://deps.dev", "collected_at": t0, "sha256": "meta-sha"}
+        dataset = {
+            "collected_at": t0,
+            "projects": [{"root": plain_purl, "status": "ok", "edges": []}],
+            "packages": {
+                plain_purl: {
+                    "key": plain_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": ["GHSA-plain"], "evidence": ev0},
+                    "artifact": {"status": "ok", "registry_purl": plain_purl},
+                    "syft_observed": True,
+                },
+                paged_purl: {
+                    "key": paged_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {
+                        "status": "ok",
+                        "ids": ["GHSA-page1", "GHSA-page2"],
+                        "evidence": ev2,
+                        "page_evidence": [ev1, ev2],
+                        "advisory_evidence": {"GHSA-page1": ev1, "GHSA-page2": ev2},
+                    },
+                    "artifact": {"status": "ok", "registry_purl": paged_purl},
+                    "syft_observed": True,
+                },
+                inc_purl: {
+                    "key": inc_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {
+                        "status": "incomplete",
+                        "ids": ["GHSA-part1"],
+                        "evidence": ev1,
+                        "page_evidence": [ev1, ev_err],
+                        "advisory_evidence": {"GHSA-part1": ev1},
+                    },
+                    "artifact": {"status": "ok", "registry_purl": inc_purl},
+                    "syft_observed": True,
+                },
+                inc_empty_purl: {
+                    "key": inc_empty_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {
+                        "status": "incomplete",
+                        "ids": [],
+                        "evidence": ev1,
+                        "page_evidence": [ev1, ev_err],
+                        "advisory_evidence": {},
+                    },
+                    "artifact": {"status": "ok", "registry_purl": inc_empty_purl},
+                    "syft_observed": True,
+                },
+            },
+            "scorecards": {
+                repo: {
+                    "status": "ok",
+                    "data": {"score": 8.0, "date": "2026-12-01", "checks": []},
+                    "evidence": {"url": f"https://api.securityscorecards.dev/projects/{repo}", "sha256": "sc-sha", "collected_at": t0},
+                }
+            },
+        }
+        calls = []
+        all_purls = sorted(dataset["packages"])
+
+        class CompliantFakeGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                calls.append((query, variables))
+                if "ingest" in query:
+                    return {}
+                return {
+                    "packages": [{"namespaces": [{"names": [{"versions": [{"purl": p} for p in all_purls]}]}]}],
+                    "IsDependency": [],
+                    "HasSourceAt": [
+                        {
+                            "id": f"h-{idx}",
+                            "package": {"namespaces": [{"names": [{"versions": [{"purl": p}]}]}]},
+                            "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "shared"}]}]},
+                        }
+                        for idx, p in enumerate(all_purls)
+                    ],
+                    "scorecards": [
+                        {
+                            "id": "sc-1",
+                            "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "shared"}]}]},
+                            "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+                        }
+                    ],
+                    "CertifyVuln": [
+                        {
+                            "id": "v-plain",
+                            "package": {"namespaces": [{"names": [{"versions": [{"purl": plain_purl}]}]}]},
+                            "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-plain"}]},
+                        },
+                        {
+                            "id": "v-paged-1",
+                            "package": {"namespaces": [{"names": [{"versions": [{"purl": paged_purl}]}]}]},
+                            "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-page1"}]},
+                        },
+                        {
+                            "id": "v-paged-2",
+                            "package": {"namespaces": [{"names": [{"versions": [{"purl": paged_purl}]}]}]},
+                            "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-page2"}]},
+                        },
+                        {
+                            "id": "v-inc",
+                            "package": {"namespaces": [{"names": [{"versions": [{"purl": inc_purl}]}]}]},
+                            "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-part1"}]},
+                        },
+                    ],
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(dataset), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", CompliantFakeGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                guac.ingest(args)
+            verification = pilot.read_json(run_dir / "guac" / "verification.json")
+
+        self.assertIs(verification["verified"], True)
+        self.assertEqual(verification["counts"]["expected_positive_osv_matches"], 4)
+        self.assertEqual(verification["counts"]["verified_source_associations"], 4)
+        self.assertEqual(verification["counts"]["verified_scorecards"], 1)
+
+        vuln_call = next(v for q, v in calls if "ingestVulnerabilities" in q)
+        self.assertEqual(
+            [item["vulnerabilityInput"]["vulnerabilityID"] for item in vuln_call["v"]],
+            ["GHSA-page1", "GHSA-page2", "GHSA-part1", "GHSA-plain"],
+        )
+
+        cert_call = next(v for q, v in calls if "ingestCertifyVulns" in q)
+        by_pair = {}
+        for pkg_in, vuln_in, meta_in in zip(cert_call["p"], cert_call["v"], cert_call["c"]):
+            p = pkg_in["packageInput"]
+            by_pair[(p["namespace"], p["name"], vuln_in["vulnerabilityInput"]["vulnerabilityID"])] = meta_in
+
+        self.assertEqual(by_pair[("", "haraka", "GHSA-page1")]["documentRef"], "sha256:" + s1)
+        self.assertEqual(by_pair[("", "haraka", "GHSA-page1")]["timeScanned"], t1)
+        self.assertEqual(by_pair[("", "haraka", "GHSA-page2")]["documentRef"], "sha256:" + s2)
+        self.assertEqual(by_pair[("", "haraka", "GHSA-page2")]["timeScanned"], t2)
+        self.assertEqual(by_pair[("@scope", "partial", "GHSA-part1")]["documentRef"], "sha256:" + s1)
+        self.assertEqual(by_pair[("@scope", "partial", "GHSA-part1")]["timeScanned"], t1)
+        self.assertNotEqual(by_pair[("@scope", "partial", "GHSA-part1")]["documentRef"], "sha256:" + s_err)
+        self.assertEqual(by_pair[("", "plain-pkg", "GHSA-plain")]["documentRef"], "sha256:" + s0)
+        self.assertEqual(by_pair[("", "plain-pkg", "GHSA-plain")]["timeScanned"], t0)
+        self.assertEqual(verification["counts"]["candidate_positive_osv_matches"], 4)
+        self.assertEqual(verification["counts"]["attested_positive_osv_matches"], 4)
+        self.assertEqual(verification["counts"]["verified_positive_osv_matches"], 4)
+        self.assertEqual(verification["counts"]["missing_positive_osv_matches"], 0)
+        self.assertEqual(verification["counts"]["skipped_vulnerability_attestations"], 0)
+        self.assertEqual(verification["skipped_vulnerability_attestations"], [])
+        self.assertEqual(verification["missing_positive_osv_matches"], [])
+
+    def test_osv_advisory_evidence_and_scan_metadata_validation(self):
+        valid_sha = "0123456789abcdef" * 4
+        valid_ev = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": "2026-12-13T00:00:01Z", "sha256": valid_sha}
+        # Non-paginated valid record falls back to top-level evidence.
+        plain_osv = {"status": "ok", "ids": ["GHSA-1"], "evidence": valid_ev}
+        meta, reason = guac.osv_scan_metadata(plain_osv, "GHSA-1")
+        self.assertIsNone(reason)
+        self.assertEqual(meta["timeScanned"], "2026-12-13T00:00:01Z")
+        self.assertEqual(meta["documentRef"], "sha256:" + valid_sha)
+
+        # Valid uppercase hex and offset/fractional RFC3339 timestamps are accepted cleanly.
+        for raw_ts, raw_sha, expected_ts, expected_sha in (
+            ("2026-12-13T05:30:01.25+05:30", "A" * 64, "2026-12-13T05:30:01.25+05:30", "a" * 64),
+            ("2026-12-13t00:00:01z", "f" * 64, "2026-12-13T00:00:01Z", "f" * 64),
+        ):
+            ev_ok = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": raw_ts, "sha256": raw_sha}
+            meta_ok, err_ok = guac.osv_scan_metadata({"status": "ok", "ids": ["GHSA-1"], "evidence": ev_ok}, "GHSA-1")
+            self.assertIsNone(err_ok)
+            self.assertEqual(meta_ok["timeScanned"], expected_ts)
+            self.assertEqual(meta_ok["documentRef"], "sha256:" + expected_sha)
+
+        # Paginated records never fall back to top-level evidence when advisory_evidence is empty or omits the advisory.
+        for bad_paginated in (
+            {"status": "ok", "ids": ["GHSA-1"], "evidence": valid_ev, "page_evidence": [valid_ev], "advisory_evidence": {}},
+            {"status": "ok", "ids": ["GHSA-1"], "evidence": valid_ev, "page_evidence": [valid_ev], "advisory_evidence": {"GHSA-1": {}}},
+            {"status": "ok", "ids": ["GHSA-1"], "evidence": valid_ev, "page_evidence": [valid_ev]},
+            {"status": "ok", "ids": ["GHSA-1"], "evidence": valid_ev, "advisory_evidence": {"GHSA-other": valid_ev}},
+        ):
+            resolved, err = guac.osv_advisory_evidence(bad_paginated, "GHSA-1")
+            self.assertIsNone(resolved)
+            self.assertEqual(err, "missing_advisory_evidence")
+            meta_bad, reason_bad = guac.osv_scan_metadata(bad_paginated, "GHSA-1")
+            self.assertIsNone(meta_bad)
+            self.assertEqual(reason_bad, "missing_advisory_evidence")
+
+        # Missing/empty top-level evidence on non-paginated record fails safely.
+        for empty_plain in (None, {}, {"status": "ok", "ids": ["GHSA-1"], "evidence": {}}):
+            meta_bad, reason_bad = guac.osv_scan_metadata(empty_plain, "GHSA-1")
+            self.assertIsNone(meta_bad)
+            self.assertEqual(reason_bad, "missing_osv_evidence")
+
+        # Invalid error/collected_at/sha256 combinations never produce ScanMetadataInput.
+        for bad_ev, expected_reason in (
+            ({**valid_ev, "error": "HTTP 503"}, "errored_osv_evidence"),
+            ({**valid_ev, "error": ""}, "errored_osv_evidence"),
+            ({"url": "https://api.osv.dev/v1/querybatch", "sha256": valid_sha}, "missing_or_invalid_osv_scan_time"),
+            ({**valid_ev, "collected_at": None}, "missing_or_invalid_osv_scan_time"),
+            ({**valid_ev, "collected_at": ""}, "missing_or_invalid_osv_scan_time"),
+            ({**valid_ev, "collected_at": "2026-99-99"}, "missing_or_invalid_osv_scan_time"),
+            ({**valid_ev, "collected_at": "2026-12-13 00:00:01Z"}, "missing_or_invalid_osv_scan_time"),
+            ({**valid_ev, "collected_at": "2026-12-13T00:00:01"}, "missing_or_invalid_osv_scan_time"),
+            ({**valid_ev, "collected_at": 123}, "missing_or_invalid_osv_scan_time"),
+            ({**valid_ev, "collected_at": True}, "missing_or_invalid_osv_scan_time"),
+            ({"url": "https://api.osv.dev/v1/querybatch", "collected_at": "2026-12-13T00:00:01Z"}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": None}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": ""}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "   "}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "abc123"}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "a" * 63}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "a" * 65}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "g" * 64}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "z" + "a" * 63}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "-" * 64}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": " " + "a" * 64}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": "٢" * 64}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": 999}, "missing_or_invalid_osv_sha256"),
+            ({**valid_ev, "sha256": True}, "missing_or_invalid_osv_sha256"),
+        ):
+            osv = {"status": "ok", "ids": ["GHSA-1"], "evidence": valid_ev, "page_evidence": [valid_ev], "advisory_evidence": {"GHSA-1": bad_ev}}
+            meta_bad, reason_bad = guac.osv_scan_metadata(osv, "GHSA-1")
+            self.assertIsNone(meta_bad)
+            self.assertEqual(reason_bad, expected_reason)
+
+    def test_ingest_skips_invalid_advisory_evidence_deduplicates_and_tracks_diagnostics(self):
+        pkg_a_key = {"system": "NPM", "name": "pkg-a", "version": "1.0.0"}
+        pkg_b_key = {"system": "NPM", "name": "pkg-b", "version": "1.0.0"}
+        pkg_c_key = {"system": "PYPI", "name": "pkg-c", "version": "1.0"}
+        pkg_a = pilot.purl(pkg_a_key)
+        pkg_b = pilot.purl(pkg_b_key)
+        pkg_c = pilot.purl(pkg_c_key)
+
+        repo = "github.com/org/shared"
+        t1, s1 = "2026-12-13T00:00:01Z", "1" * 64
+        t2, s2 = "2026-12-13T00:00:02Z", "2" * 64
+        s_ok_64 = "a" * 64
+        s_err_64 = "e" * 64
+        ev_a = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t1, "sha256": s1}
+        ev_b2 = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t2, "sha256": s2}
+        meta_ev = {"url": "https://deps.dev", "collected_at": t1, "sha256": "meta-sha"}
+
+        dataset = {
+            "collected_at": t1,
+            "projects": [{"root": pkg_a, "status": "ok", "edges": []}],
+            "packages": {
+                pkg_a: {
+                    "key": pkg_a_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {
+                        "status": "ok",
+                        "ids": ["GHSA-dup", "GHSA-dup", "", None, "   ", "GHSA-shared"],
+                        "evidence": ev_a,
+                    },
+                    "artifact": {"status": "ok", "registry_purl": pkg_a},
+                    "syft_observed": True,
+                },
+                pkg_b: {
+                    "key": pkg_b_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {
+                        "status": "incomplete",
+                        "ids": ["GHSA-shared", "GHSA-empty", "GHSA-missing", "GHSA-bad-time", "GHSA-bad-sha", "GHSA-nonhex-sha", "GHSA-err"],
+                        "evidence": ev_a,
+                        "page_evidence": [ev_a, ev_b2],
+                        "advisory_evidence": {
+                            "GHSA-shared": ev_b2,
+                            "GHSA-empty": {},
+                            "GHSA-bad-time": {"collected_at": "bad-ts", "sha256": s_ok_64},
+                            "GHSA-bad-sha": {"collected_at": t2, "sha256": "a" * 63},
+                            "GHSA-nonhex-sha": {"collected_at": t2, "sha256": "z" * 64},
+                            "GHSA-err": {"collected_at": t2, "sha256": s_err_64, "error": "HTTP 500"},
+                        },
+                    },
+                    "artifact": {"status": "ok", "registry_purl": pkg_b},
+                    "syft_observed": True,
+                },
+                pkg_c: {
+                    "key": pkg_c_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {
+                        "status": "ok",
+                        "ids": ["GHSA-plain-bad"],
+                        "evidence": {"collected_at": None, "sha256": None},
+                    },
+                    "artifact": {"status": "ok", "registry_purl": pkg_c},
+                    "syft_observed": True,
+                },
+            },
+            "scorecards": {
+                repo: {
+                    "status": "ok",
+                    "data": {"score": 8.0, "date": "2026-12-01", "checks": []},
+                    "evidence": {"url": f"https://api.securityscorecards.dev/projects/{repo}", "sha256": "sc-sha", "collected_at": t1},
+                }
+            },
+        }
+        all_purls = sorted(dataset["packages"])
+        verify_payload = {
+            "packages": [{"namespaces": [{"names": [{"versions": [{"purl": p} for p in all_purls]}]}]}],
+            "IsDependency": [],
+            "HasSourceAt": [
+                {
+                    "id": f"h-{idx}",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": p}]}]}]},
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "shared"}]}]},
+                }
+                for idx, p in enumerate(all_purls)
+            ],
+            "scorecards": [
+                {
+                    "id": "sc-1",
+                    "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "shared"}]}]},
+                    "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+                }
+            ],
+            "CertifyVuln": [
+                {
+                    "id": "v1",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_a}]}]}]},
+                    "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-dup"}]},
+                },
+                {
+                    "id": "v2",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_a}]}]}]},
+                    "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-shared"}]},
+                },
+                {
+                    "id": "v3",
+                    "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_b}]}]}]},
+                    "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-shared"}]},
+                },
+            ],
+        }
+        calls = []
+
+        class AlignedGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                calls.append((query, variables))
+                if "ingest" in query:
+                    return {}
+                return verify_payload
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(dataset), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", AlignedGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "OSV vulnerability attestations were skipped because provenance was invalid or unavailable",
+                ):
+                    guac.ingest(args)
+            verification = pilot.read_json(run_dir / "guac" / "verification.json")
+
+        vuln_call = next(v for q, v in calls if "ingestVulnerabilities" in q)
+        self.assertEqual(
+            [item["vulnerabilityInput"]["vulnerabilityID"] for item in vuln_call["v"]],
+            ["GHSA-dup", "GHSA-shared"],
+        )
+        cert_call = next(v for q, v in calls if "ingestCertifyVulns" in q)
+        pairs = [
+            (p["packageInput"]["name"], v["vulnerabilityInput"]["vulnerabilityID"], c["documentRef"], c["timeScanned"])
+            for p, v, c in zip(cert_call["p"], cert_call["v"], cert_call["c"])
+        ]
+        self.assertEqual(
+            pairs,
+            [
+                ("pkg-a", "GHSA-dup", "sha256:" + s1, t1),
+                ("pkg-a", "GHSA-shared", "sha256:" + s1, t1),
+                ("pkg-b", "GHSA-shared", "sha256:" + s2, t2),
+            ],
+        )
+        self.assertIs(verification["verified"], False)
+        self.assertEqual(
+            verification["failures"],
+            ["OSV vulnerability attestations were skipped because provenance was invalid or unavailable"],
+        )
+        self.assertEqual(verification["missing_positive_osv_matches"], [])
+        self.assertEqual(verification["counts"]["candidate_positive_osv_matches"], 10)
+        self.assertEqual(verification["counts"]["attested_positive_osv_matches"], 3)
+        self.assertEqual(verification["counts"]["expected_positive_osv_matches"], 3)
+        self.assertEqual(verification["counts"]["verified_positive_osv_matches"], 3)
+        self.assertEqual(verification["counts"]["missing_positive_osv_matches"], 0)
+        self.assertEqual(verification["counts"]["skipped_vulnerability_attestations"], 7)
+        self.assertEqual(
+            verification["skipped_vulnerability_attestations"],
+            [
+                {"purl": pkg_b, "vulnerability_id": "GHSA-empty", "reason": "missing_advisory_evidence"},
+                {"purl": pkg_b, "vulnerability_id": "GHSA-missing", "reason": "missing_advisory_evidence"},
+                {"purl": pkg_b, "vulnerability_id": "GHSA-bad-time", "reason": "missing_or_invalid_osv_scan_time"},
+                {"purl": pkg_b, "vulnerability_id": "GHSA-bad-sha", "reason": "missing_or_invalid_osv_sha256"},
+                {"purl": pkg_b, "vulnerability_id": "GHSA-nonhex-sha", "reason": "missing_or_invalid_osv_sha256"},
+                {"purl": pkg_b, "vulnerability_id": "GHSA-err", "reason": "errored_osv_evidence"},
+                {"purl": pkg_c, "vulnerability_id": "GHSA-plain-bad", "reason": "missing_or_invalid_osv_scan_time"},
+            ],
+        )
+
+    def test_ingest_when_all_advisories_skipped_or_attested_missing_from_guac(self):
+        pkg_key = {"system": "NPM", "name": "pkg-x", "version": "1.0.0"}
+        pkg_purl = pilot.purl(pkg_key)
+        repo = "github.com/org/x"
+        t1 = "2026-12-13T00:00:01Z"
+        s1 = "4" * 64
+        ev = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t1, "sha256": s1}
+
+        def make_dataset(osv):
+            return {
+                "collected_at": t1,
+                "projects": [{"root": pkg_purl, "status": "ok", "edges": []}],
+                "packages": {
+                    pkg_purl: {
+                        "key": pkg_key,
+                        "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                        "metadata": {"evidence": {"url": "https://deps.dev", "collected_at": t1, "sha256": "m"}},
+                        "osv": osv,
+                        "artifact": {"status": "ok", "registry_purl": pkg_purl},
+                        "syft_observed": True,
+                    }
+                },
+                "scorecards": {
+                    repo: {
+                        "status": "ok",
+                        "data": {"score": 8.0, "date": "2026-12-01", "checks": []},
+                        "evidence": {"url": f"https://api.securityscorecards.dev/projects/{repo}", "sha256": "sc", "collected_at": t1},
+                    }
+                },
+            }
+
+        base_verify = {
+            "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+            "IsDependency": [],
+            "HasSourceAt": [{
+                "id": "h1",
+                "package": {"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]},
+                "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "x"}]}]},
+            }],
+            "scorecards": [{
+                "id": "sc1",
+                "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "x"}]}]},
+                "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+            }],
+            "CertifyVuln": [],
+        }
+
+        calls = []
+
+        class NoVulnGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                calls.append(query)
+                if "ingest" in query:
+                    return {}
+                return base_verify
+
+        # All 3 candidates skipped -> no vuln mutations called, verification fails due to skipped provenance.
+        all_skipped_ds = make_dataset({
+            "status": "ok",
+            "ids": ["GHSA-no-ev", "GHSA-bad-sha", "GHSA-bad-time"],
+            "evidence": ev,
+            "page_evidence": [ev],
+            "advisory_evidence": {
+                "GHSA-bad-sha": {**ev, "sha256": "deadbeef"},
+                "GHSA-bad-time": {**ev, "collected_at": "not-a-timestamp"},
+            },
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(all_skipped_ds), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", NoVulnGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    "OSV vulnerability attestations were skipped because provenance was invalid or unavailable",
+                ):
+                    guac.ingest(args)
+            v_skip = pilot.read_json(run_dir / "guac" / "verification.json")
+        self.assertFalse(any("ingestVulnerabilities" in q or "ingestCertifyVulns" in q for q in calls))
+        self.assertIs(v_skip["verified"], False)
+        self.assertEqual(
+            v_skip["failures"],
+            ["OSV vulnerability attestations were skipped because provenance was invalid or unavailable"],
+        )
+        self.assertEqual(v_skip["counts"]["candidate_positive_osv_matches"], 3)
+        self.assertEqual(v_skip["counts"]["attested_positive_osv_matches"], 0)
+        self.assertEqual(v_skip["counts"]["expected_positive_osv_matches"], 0)
+        self.assertEqual(v_skip["counts"]["verified_positive_osv_matches"], 0)
+        self.assertEqual(v_skip["counts"]["missing_positive_osv_matches"], 0)
+        self.assertEqual(v_skip["counts"]["skipped_vulnerability_attestations"], 3)
+        self.assertEqual(v_skip["missing_positive_osv_matches"], [])
+        self.assertEqual(
+            v_skip["skipped_vulnerability_attestations"],
+            [
+                {"purl": pkg_purl, "vulnerability_id": "GHSA-no-ev", "reason": "missing_advisory_evidence"},
+                {"purl": pkg_purl, "vulnerability_id": "GHSA-bad-sha", "reason": "missing_or_invalid_osv_sha256"},
+                {"purl": pkg_purl, "vulnerability_id": "GHSA-bad-time", "reason": "missing_or_invalid_osv_scan_time"},
+            ],
+        )
+
+        # Mixed valid attested + skipped invalid -> missing attested AND skipped provenance are both reported independently.
+        mixed_ds = make_dataset({
+            "status": "ok",
+            "ids": ["GHSA-expected", "GHSA-short-sha"],
+            "evidence": ev,
+            "page_evidence": [ev],
+            "advisory_evidence": {
+                "GHSA-expected": ev,
+                "GHSA-short-sha": {**ev, "sha256": "deadbeef"},
+            },
+        })
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(mixed_ds), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", NoVulnGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                with self.assertRaises(ValueError) as ctx:
+                    guac.ingest(args)
+            v_fail = pilot.read_json(run_dir / "guac" / "verification.json")
+        self.assertIn("GUAC is missing specific collected OSV matches", str(ctx.exception))
+        self.assertIn(
+            "OSV vulnerability attestations were skipped because provenance was invalid or unavailable",
+            str(ctx.exception),
+        )
+        self.assertIs(v_fail["verified"], False)
+        self.assertEqual(
+            v_fail["failures"],
+            [
+                "GUAC is missing specific collected OSV matches",
+                "OSV vulnerability attestations were skipped because provenance was invalid or unavailable",
+            ],
+        )
+        self.assertEqual(v_fail["counts"]["candidate_positive_osv_matches"], 2)
+        self.assertEqual(v_fail["counts"]["attested_positive_osv_matches"], 1)
+        self.assertEqual(v_fail["counts"]["expected_positive_osv_matches"], 1)
+        self.assertEqual(v_fail["counts"]["verified_positive_osv_matches"], 0)
+        self.assertEqual(v_fail["counts"]["missing_positive_osv_matches"], 1)
+        self.assertEqual(v_fail["counts"]["skipped_vulnerability_attestations"], 1)
+        self.assertEqual(
+            v_fail["skipped_vulnerability_attestations"],
+            [{"purl": pkg_purl, "vulnerability_id": "GHSA-short-sha", "reason": "missing_or_invalid_osv_sha256"}],
+        )
+        self.assertEqual(
+            v_fail["missing_positive_osv_matches"],
+            [{"purl": pkg_purl, "vulnerabilityID": "ghsa-expected"}],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

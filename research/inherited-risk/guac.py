@@ -16,6 +16,7 @@ from pilot import (
     canonical_name,
     canonical_syft_purl,
     deduplicate_project_graphs,
+    has_osv_matches,
     now,
     read_json,
     scorecard_checks,
@@ -122,6 +123,7 @@ def guac_package_input(key):
 
 _DATE_ONLY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _RFC3339_RE = re.compile(r"(\d{4}-\d{2}-\d{2})[Tt](\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?)([Zz]|[+-]\d{2}:\d{2})")
+_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}", re.ASCII)
 
 
 def format_guac_scorecard_time(raw_date):
@@ -218,6 +220,50 @@ def scorecard_input(card):
     }
 
 
+def osv_advisory_evidence(osv, advisory):
+    """Resolve page-specific OSV evidence for an advisory, or return (None, reason)."""
+    if not isinstance(osv, dict):
+        return None, "missing_osv_evidence"
+    paginated = "advisory_evidence" in osv or "page_evidence" in osv
+    if paginated:
+        by_advisory = osv.get("advisory_evidence")
+        if not isinstance(by_advisory, dict):
+            return None, "missing_advisory_evidence"
+        ev = by_advisory.get(advisory)
+        if not isinstance(ev, dict) or not ev:
+            return None, "missing_advisory_evidence"
+        return ev, None
+    ev = osv.get("evidence")
+    if not isinstance(ev, dict) or not ev:
+        return None, "missing_osv_evidence"
+    return ev, None
+
+
+def osv_scan_metadata(osv, advisory):
+    """Build ScanMetadataInput only when OSV advisory provenance and timestamps are valid."""
+    ev, reason = osv_advisory_evidence(osv, advisory)
+    if ev is None:
+        return None, reason
+    if ev.get("error") is not None:
+        return None, "errored_osv_evidence"
+    time_scanned = format_guac_scorecard_time(ev.get("collected_at"))
+    if time_scanned is None:
+        return None, "missing_or_invalid_osv_scan_time"
+    sha256 = ev.get("sha256")
+    if not isinstance(sha256, str) or _SHA256_RE.fullmatch(sha256) is None:
+        return None, "missing_or_invalid_osv_sha256"
+    return {
+        "timeScanned": time_scanned,
+        "dbUri": "https://osv.dev",
+        "dbVersion": "unversioned public API snapshot",
+        "scannerUri": "https://api.osv.dev/v1/querybatch",
+        "scannerVersion": "v1",
+        "origin": "https://api.osv.dev/v1/querybatch",
+        "collector": "bear-pilot/" + VERSION,
+        "documentRef": "sha256:" + sha256.lower(),
+    }, None
+
+
 class GraphQL:
     def __init__(self, endpoint, output):
         self.endpoint, self.output, self.index = endpoint, Path(output), 0
@@ -292,19 +338,45 @@ def ingest(args):
         gql.call("mutation($s:[IDorSourceInput!]!,$c:[ScorecardInputSpec!]!){ingestScorecards(sources:$s,scorecards:$c)}",
                  {"s": [source_ids[repo] for repo, _ in ingested_cards],
                   "c": [spec for _, spec in ingested_cards]})
-    positives = [(identifier, advisory) for identifier, package in packages.items()
-                 if package["osv"]["status"] == "ok" for advisory in package["osv"]["ids"]]
-    if positives:
+    candidate_positives = []
+    for identifier in identifiers:
+        osv = packages[identifier].get("osv")
+        if not has_osv_matches(osv):
+            continue
+        seen_advisories = set()
+        for advisory in osv["ids"]:
+            if not isinstance(advisory, str) or not advisory.strip():
+                continue
+            if advisory in seen_advisories:
+                continue
+            seen_advisories.add(advisory)
+            candidate_positives.append((identifier, advisory))
+
+    attested_positives = []
+    scan_metadata = []
+    skipped_vulnerability_attestations = []
+    for identifier, advisory in candidate_positives:
+        meta, skip_reason = osv_scan_metadata(packages[identifier].get("osv"), advisory)
+        if meta is None:
+            skipped_vulnerability_attestations.append({
+                "purl": identifier,
+                "vulnerability_id": advisory,
+                "reason": skip_reason,
+            })
+        else:
+            attested_positives.append((identifier, advisory))
+            scan_metadata.append(meta)
+
+    if attested_positives:
         gql.call("mutation($v:[IDorVulnerabilityInput!]!){ingestVulnerabilities(vulns:$v){vulnerabilityNodeID}}",
-                 {"v": [{"vulnerabilityInput": {"type": "osv", "vulnerabilityID": advisory}} for advisory in sorted({a for i, a in positives})]})
+                 {"v": [{"vulnerabilityInput": {"type": "osv", "vulnerabilityID": advisory}}
+                        for advisory in sorted({a for _, a in attested_positives})]})
         gql.call("""mutation($p:[IDorPkgInput!]!,$v:[IDorVulnerabilityInput!]!,$c:[ScanMetadataInput!]!){
             ingestCertifyVulns(pkgs:$p,vulnerabilities:$v,certifyVulns:$c)}""",
-                 {"p": [package_ids[identifier] for identifier, advisory in positives],
-                  "v": [{"vulnerabilityInput": {"type": "osv", "vulnerabilityID": advisory}} for identifier, advisory in positives],
-                  "c": [{"timeScanned": packages[identifier]["osv"]["evidence"]["collected_at"], "dbUri": "https://osv.dev",
-                         "dbVersion": "unversioned public API snapshot", "scannerUri": "https://api.osv.dev/v1/querybatch",
-                         "scannerVersion": "v1", "origin": "https://api.osv.dev/v1/querybatch", "collector": "bear-pilot/" + VERSION,
-                         "documentRef": "sha256:" + packages[identifier]["osv"]["evidence"]["sha256"]} for identifier, advisory in positives]})
+                 {"p": [package_ids[identifier] for identifier, _ in attested_positives],
+                  "v": [{"vulnerabilityInput": {"type": "osv", "vulnerabilityID": advisory}}
+                        for identifier, advisory in attested_positives],
+                  "c": scan_metadata})
     response = gql.call("""{packages(pkgSpec:{}){namespaces{names{versions{purl}}}}
         IsDependency(isDependencySpec:{}){id package{namespaces{names{versions{purl}}}}
           dependencyPackage{namespaces{names{versions{purl}}}}}
@@ -386,9 +458,11 @@ def ingest(args):
         for advisory in item["vulnerability"].get("vulnerabilityIDs") or []
         if isinstance(advisory, dict) and isinstance(advisory.get("vulnerabilityID"), str)
     }
-    missing_positives = sorted({(identifier, advisory.lower()) for identifier, advisory in positives} - actual_positives)
+    expected_positives = {(identifier, advisory.lower()) for identifier, advisory in attested_positives}
+    missing_positives = sorted(expected_positives - actual_positives)
     verified_sources = len(expected_sources & actual_sources)
     verified_scorecards = len(expected_scorecards & actual_scorecards)
+    verified_positives = len(expected_positives & actual_positives)
     counts = {"package_versions_returned": len(returned), "expected_package_versions": len(packages),
               "dependency_attestations": len(raw_deps), "expected_distinct_edges": len(expected_edges),
               "conflicting_project_roots": len(conflicting_roots),
@@ -403,7 +477,13 @@ def ingest(args):
               "candidate_scorecards": len(candidate_cards),
               "skipped_scorecards": len(skipped_scorecards),
               "unmapped_scorecards": len(unmapped_scorecards),
-              "vulnerability_attestations": len(raw_vulns), "expected_positive_osv_matches": len(positives)}
+              "vulnerability_attestations": len(raw_vulns),
+              "candidate_positive_osv_matches": len(candidate_positives),
+              "attested_positive_osv_matches": len(attested_positives),
+              "expected_positive_osv_matches": len(attested_positives),
+              "verified_positive_osv_matches": verified_positives,
+              "missing_positive_osv_matches": len(missing_positives),
+              "skipped_vulnerability_attestations": len(skipped_vulnerability_attestations)}
     failures = []
     if missing:
         failures.append(f"GUAC did not return collected package versions: {missing}")
@@ -415,14 +495,18 @@ def ingest(args):
         failures.append(f"GUAC is missing specific collected scorecards: {missing_scorecards}")
     if missing_positives:
         failures.append("GUAC is missing specific collected OSV matches")
+    if skipped_vulnerability_attestations:
+        failures.append("OSV vulnerability attestations were skipped because provenance was invalid or unavailable")
     if counts["dependency_attestations"] < len(expected_edges):
         failures.append("GUAC has fewer dependency attestations than the collected graph")
     write_json(output / "verification.json", {"verified_at": now(), "endpoint": args.endpoint, "verified": not failures,
         "failures": failures, "counts": counts,
         "skipped_scorecards": skipped_scorecards,
         "unmapped_scorecards": sorted(unmapped_scorecards),
+        "skipped_vulnerability_attestations": skipped_vulnerability_attestations,
         "missing_source_associations": [{"purl": p, "repository": r} for p, r in missing_sources],
         "missing_scorecards": [{"repository": r, "timeScanned": t} for r, t in missing_scorecards],
+        "missing_positive_osv_matches": [{"purl": p, "vulnerabilityID": v} for p, v in missing_positives],
         "conflicting_project_roots": conflicting_roots,
         "note": "Use a fresh backend. Scores attach to repository-level sources; scanned repository commits remain in raw Scorecard responses. No release-to-commit assertion is made."})
     if failures:

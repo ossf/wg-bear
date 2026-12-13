@@ -22,6 +22,17 @@ python3 -m http.server 8000
 
 Then visit <http://localhost:8000>.
 
+## Testing
+
+The site has dependency-free tests (Node 22+) that check the HTML structure,
+local asset references, in-page links, and the JavaScript syntax:
+
+```sh
+node --test website/tests/site.test.mjs
+```
+
+CI runs them on every pull request that touches `website/`.
+
 ## Editing
 
 Content lives in `index.html`; colors, type, and spacing are defined as custom

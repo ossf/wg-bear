@@ -2293,5 +2293,265 @@ class OsvBatchPagination(unittest.TestCase):
             self.assertEqual(exported_hit_osv["advisory_evidence"]["GHSA-partial"]["sha256"], "b1")
 
 
+class ImportedDatasetRobustness(unittest.TestCase):
+    @staticmethod
+    def _base_pkg(name="a", version="1.0", system="PYPI", repo="github.com/t/a"):
+        return {
+            "key": {"system": system, "name": name, "version": version},
+            "mapping": {"repository": repo, "status": "mapped"},
+            "osv": {"status": "ok", "ids": []},
+            "artifact": {"status": "ok"},
+            "syft_observed": True,
+        }
+
+    def test_valid_osv_record_and_weak_shared_reject_malformed_osv_without_clean_fallback(self):
+        self.assertIs(pilot.valid_osv_record({"status": "ok", "ids": []}), True)
+        self.assertIs(pilot.valid_osv_record({"status": "ok", "ids": ["GHSA-1"]}), True)
+        self.assertIs(pilot.valid_osv_record({"status": "incomplete", "ids": ["GHSA-part1"]}), True)
+        self.assertIs(pilot.valid_osv_record({"status": "incomplete", "ids": []}), True)
+        for bad in (
+            None,
+            "bad",
+            {},
+            {"status": "unknown", "ids": []},
+            {"status": "error", "ids": ["GHSA-1"]},
+            {"status": "ok", "ids": None},
+            {"status": "ok"},
+            {"status": "ok", "ids": "GHSA-1"},
+            {"status": "ok", "ids": [""]},
+            {"status": "ok", "ids": ["   "]},
+            {"status": "ok", "ids": [None]},
+            {"status": "ok", "ids": ["GHSA-1", ""]},
+        ):
+            self.assertIs(pilot.valid_osv_record(bad), False)
+
+        self.assertIs(pilot.has_osv_matches({"status": "ok", "ids": [""]}), False)
+        self.assertIs(pilot.has_osv_matches({"status": "ok", "ids": [None]}), False)
+        self.assertIs(pilot.has_osv_matches({"status": "ok", "ids": "GHSA-1"}), False)
+        self.assertIs(pilot.has_osv_matches({"status": "incomplete", "ids": ["GHSA-part1"]}), True)
+
+        root_a = "pkg:pypi/root-a@1.0"
+        root_b = "pkg:pypi/root-b@1.0"
+        bad_osv_dep = "pkg:pypi/bad-osv@1.0"
+        inc_osv_dep = "pkg:pypi/inc-osv@1.0"
+        packages = {
+            root_a: self._base_pkg("root-a", repo="github.com/t/root-a"),
+            root_b: self._base_pkg("root-b", repo="github.com/t/root-b"),
+            "pkg:pypi/ids-none@1.0": {**self._base_pkg("ids-none"), "osv": {"status": "ok", "ids": None}},
+            "pkg:pypi/ids-missing@1.0": {**self._base_pkg("ids-missing"), "osv": {"status": "ok"}},
+            "pkg:pypi/ids-str@1.0": {**self._base_pkg("ids-str"), "osv": {"status": "ok", "ids": "GHSA-str"}},
+            bad_osv_dep: {**self._base_pkg("bad-osv"), "osv": {"status": "ok", "ids": ["", "   "]}},
+            inc_osv_dep: {**self._base_pkg("inc-osv"), "osv": {"status": "incomplete", "ids": ["GHSA-part1"]}},
+            "pkg:pypi/osv-none@1.0": {**self._base_pkg("osv-none"), "osv": None},
+        }
+        graph_a = {
+            "root": root_a,
+            "status": "ok",
+            "nodes": [
+                {"purl": root_a, "depth": 0},
+                {"purl": "pkg:pypi/ids-none@1.0", "depth": 1},
+                {"purl": "pkg:pypi/ids-missing@1.0", "depth": 1},
+                {"purl": "pkg:pypi/ids-str@1.0", "depth": 1},
+                {"purl": bad_osv_dep, "depth": 1},
+                {"purl": inc_osv_dep, "depth": 1},
+                {"purl": "pkg:pypi/osv-none@1.0", "depth": 1},
+            ],
+            "edges": [],
+        }
+        graph_b = {
+            "root": root_b,
+            "status": "ok",
+            "nodes": [
+                {"purl": root_b, "depth": 0},
+                {"purl": bad_osv_dep, "depth": 1},
+                {"purl": inc_osv_dep, "depth": 1},
+            ],
+            "edges": [],
+        }
+        data = {
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [graph_a, graph_b],
+            "packages": packages,
+            "scorecards": {
+                "github.com/t/root-a": {"status": "ok", "data": {"score": 8.0, "checks": []}},
+                "github.com/t/root-b": {"status": "ok", "data": {"score": 8.0, "checks": []}},
+                "github.com/t/a": {"status": "ok", "data": {"score": 8.0, "checks": []}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            res = pilot.analyze_dataset(data, tmp, 7, 5)
+        by_root = {p["root"]: p for p in res["projects"]}
+        self.assertEqual(by_root[root_a]["osv_matched_dependencies"], 1)
+        self.assertEqual(by_root[root_a]["unknown_osv"], 6)
+        self.assertEqual(by_root[root_b]["osv_matched_dependencies"], 1)
+        self.assertEqual(by_root[root_b]["unknown_osv"], 2)
+        self.assertEqual([item["purl"] for item in res["shared_observed_signals"]], [inc_osv_dep])
+        self.assertEqual(res["shared_observed_signals"][0]["osv_ids"], ["GHSA-part1"])
+
+    def test_top_level_schema_validation_distinguishes_empty_from_invalid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_res = pilot.analyze_dataset(
+                {"collected_at": "2026-12-13T00:00:00Z", "projects": [], "packages": {}, "scorecards": {}},
+                tmp,
+                7,
+                5,
+            )
+            self.assertEqual(empty_res["coverage"]["projects"], 0)
+            self.assertEqual(empty_res["coverage"]["unavailable_dependency_graphs"], 0)
+            self.assertEqual(empty_res["projects"], [])
+
+            for invalid in (
+                [],
+                None,
+                {},
+                {"packages": {}, "scorecards": {}},
+                {"projects": None, "packages": {}, "scorecards": {}},
+                {"projects": [], "packages": None, "scorecards": {}},
+                {"projects": [], "packages": [], "scorecards": {}},
+                {"projects": [], "packages": {}, "scorecards": None},
+            ):
+                with self.assertRaises(ValueError):
+                    pilot.analyze_dataset(invalid, tmp, 7, 5)
+
+    def test_malformed_graphs_and_null_or_missing_packages_are_isolated(self):
+        self.assertIsNone(pilot.scorecard_value(None))
+        self.assertIsNone(pilot.scorecard_value("bad"))
+        self.assertIsNone(pilot.syft_observation(None))
+        self.assertIsNone(pilot.syft_observation({"artifact": None, "syft_observed": False}))
+
+        valid_root = "pkg:pypi/good@1.0"
+        missing_dep = "pkg:pypi/missing-pkg@1.0"
+        null_fields_dep = "pkg:pypi/null-fields@1.0"
+        valid_graph = {
+            "root": valid_root,
+            "status": "ok",
+            "nodes": [
+                {"purl": valid_root, "depth": 0},
+                {"purl": missing_dep, "depth": 1},
+                {"purl": null_fields_dep, "depth": 1},
+            ],
+            "edges": [{"from": valid_root, "to": missing_dep}, {"from": valid_root, "to": null_fields_dep}],
+        }
+        malformed_graphs = [
+            None,
+            {"status": "not_found", "nodes": [], "edges": []},
+            {"root": "pkg:pypi/bad-nodes@1.0", "status": "ok", "nodes": "bad", "edges": []},
+            {"root": "pkg:pypi/bool-depth@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/bool-depth@1.0", "depth": True}], "edges": []},
+            {"root": "pkg:pypi/str-depth@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/str-depth@1.0", "depth": "1"}], "edges": []},
+            {"root": "pkg:pypi/neg-depth@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/neg-depth@1.0", "depth": -1}], "edges": []},
+            {"root": "pkg:pypi/dup-nodes@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/dup-nodes@1.0", "depth": 0}, {"purl": missing_dep, "depth": 1}, {"purl": missing_dep, "depth": 1}], "edges": []},
+            {"root": "pkg:pypi/bad-edges@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/bad-edges@1.0", "depth": 0}], "edges": [{}]},
+        ]
+        packages = {
+            valid_root: self._base_pkg("good", repo="github.com/t/good"),
+            null_fields_dep: {"key": None, "mapping": None, "osv": None, "artifact": None, "syft_observed": True},
+            "pkg:pypi/neg-depth@1.0": self._base_pkg("neg-depth", repo="github.com/t/neg"),
+        }
+        scorecards = {
+            "github.com/t/good": None,
+            "github.com/t/neg": {"status": "ok", "data": {"score": 1.0, "checks": [{"name": "Maintained", "score": 0}]}},
+        }
+        data = {"collected_at": "2026-12-13T00:00:00Z", "projects": [valid_graph] + malformed_graphs, "packages": packages, "scorecards": scorecards}
+        with tempfile.TemporaryDirectory() as tmp:
+            res = pilot.analyze_dataset(data, tmp, 7, 5)
+            report = (Path(tmp) / "report.txt").read_text(encoding="utf-8")
+
+        good_row = next(r for r in res["projects"] if r["root"] == valid_root)
+        self.assertEqual(good_row["graph_status"], "ok")
+        self.assertEqual(good_row["dependencies"], 2)
+        self.assertEqual(good_row["unknown_scores"], 2)
+        self.assertEqual(good_row["unknown_osv"], 2)
+        self.assertEqual(good_row["syft_not_evaluated_dependencies"], 2)
+
+        # None of the malformed graphs enter check summaries or eligible sensitivity counts.
+        self.assertEqual(res["checks_by_root_ecosystem"], {})
+        self.assertEqual(res["coverage"]["unavailable_dependency_graphs"], len(malformed_graphs))
+        self.assertEqual(res["coverage"]["graph_status"].get("invalid"), len(malformed_graphs))
+        invalid_rows = [r for r in res["projects"] if r["graph_status"] == "invalid"]
+        self.assertEqual(len(invalid_rows), len(malformed_graphs))
+        self.assertTrue(all(r["dependency_data_status"] == "unavailable" and r.get("errors") for r in invalid_rows))
+        self.assertIn("Malformed project graph records are excluded from eligible metrics and marked invalid/unknown.", report)
+
+    def test_npm_root_permutations_produce_byte_identical_analysis(self):
+        mixed_root = "pkg:npm/JSONStream@1.0.0"
+        lower_root = "pkg:npm/jsonstream@1.0.0"
+        mixed_dep = "pkg:npm/Left-Pad@1.3.0"
+        lower_dep = "pkg:npm/left-pad@1.3.0"
+        g_mixed = {
+            "root": mixed_root,
+            "status": "ok",
+            "nodes": [{"purl": mixed_root, "depth": 0}, {"purl": mixed_dep, "depth": 1}],
+            "edges": [{"from": mixed_root, "to": mixed_dep}],
+        }
+        g_lower = {
+            "root": lower_root,
+            "status": "ok",
+            "nodes": [{"purl": lower_dep, "depth": 1}, {"purl": lower_root, "depth": 0}],
+            "edges": [{"from": lower_root, "to": lower_dep}],
+        }
+        packages = {
+            lower_root: self._base_pkg("JSONStream", "1.0.0", "NPM", "github.com/t/jsonstream"),
+            lower_dep: {
+                **self._base_pkg("Left-Pad", "1.3.0", "NPM", "github.com/t/leftpad"),
+                "osv": {"status": "ok", "ids": ["GHSA-pad"]},
+            },
+        }
+        scorecards = {
+            "github.com/t/jsonstream": {"status": "ok", "data": {"score": 9.0, "checks": []}},
+            "github.com/t/leftpad": {"status": "ok", "data": {"score": 2.0, "checks": [{"name": "Maintained", "score": 0}]}},
+        }
+        d12 = {"collected_at": "2026-12-13T00:00:00Z", "projects": [g_mixed, g_lower], "packages": packages, "scorecards": scorecards}
+        d21 = {"collected_at": "2026-12-13T00:00:00Z", "projects": [g_lower, g_mixed], "packages": packages, "scorecards": scorecards}
+        with tempfile.TemporaryDirectory() as t1, tempfile.TemporaryDirectory() as t2:
+            r12 = pilot.analyze_dataset(d12, t1, 7, 5)
+            r21 = pilot.analyze_dataset(d21, t2, 7, 5)
+            b12 = (Path(t1) / "analysis.json").read_bytes()
+            b21 = (Path(t2) / "analysis.json").read_bytes()
+        self.assertEqual(b12, b21)
+        self.assertEqual(r12["projects"][0]["root"], lower_root)
+        self.assertEqual(r12["projects"][0]["repository_score"], 9.0)
+        self.assertEqual(r12["projects"][0]["low_scoring_dependencies"], 1)
+        self.assertEqual(r12["projects"][0]["osv_matched_dependencies"], 1)
+        self.assertIn("NPM", r12["checks_by_root_ecosystem"])
+
+    def test_sample_syft_and_export_validation_and_optional_nulls(self):
+        for bad_sample in ([], None, {}, {"projects": None}, {"projects": [None]}, {"projects": [{"system": "GO", "name": "a", "version": "1"}]}, {"projects": [{"system": "PYPI", "name": "", "version": "1"}]}):
+            with self.assertRaises(ValueError):
+                pilot.validate_sample(bad_sample)
+
+        for bad_syft in ([], None, {"artifacts": None}, {"artifacts": [None]}):
+            with self.assertRaises(ValueError):
+                pilot.validate_syft_inventory(bad_syft)
+
+        # Export tolerates missing/null optional metadata, osv, and scorecards fields while rejecting bad top-level schemas.
+        minimal_dataset = {
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [{"root": "pkg:pypi/a@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/a@1.0", "depth": 0}], "edges": []}],
+            "packages": {
+                "pkg:pypi/a@1.0": {
+                    "key": {"system": "PYPI", "name": "a", "version": "1.0"},
+                    "metadata": None,
+                    "osv": {"status": "ok", "ids": [], "evidence": None, "page_evidence": "bad", "advisory_evidence": "bad"},
+                },
+                "pkg:pypi/b@1.0": {"key": {"system": "PYPI", "name": "b", "version": "1.0"}},
+            },
+            "scorecards": {"github.com/t/a": None},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            dst = Path(tmp) / "dst"
+            pilot.write_json(src / "dataset.json", minimal_dataset)
+            with patch.object(sys, "argv", ["pilot.py", "export", "--run", str(src), "--output", str(dst)]):
+                pilot.main()
+            exported = pilot.read_json(dst / "dataset.json")
+            self.assertIn("pkg:pypi/b@1.0", exported["packages"])
+
+            bad_src = Path(tmp) / "bad_src"
+            pilot.write_json(bad_src / "dataset.json", {"projects": [], "packages": {"pkg:pypi/a@1.0": None}, "scorecards": {}})
+            with patch.object(sys, "argv", ["pilot.py", "export", "--run", str(bad_src), "--output", str(dst)]):
+                with self.assertRaises(ValueError):
+                    pilot.main()
+
+
 if __name__ == "__main__":
     unittest.main()

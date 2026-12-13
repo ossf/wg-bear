@@ -314,7 +314,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
             "packages": {
                 scoped_purl: {
                     "key": scoped_key,
-                    "mapping": {"repository": valid_repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": valid_repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": valid_repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps", "sha256": "a" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": scoped_purl},
@@ -322,7 +322,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 },
                 missing_date_purl: {
                     "key": missing_date_key,
-                    "mapping": {"repository": missing_date_repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": missing_date_repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": missing_date_repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps2", "sha256": "b" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": missing_date_purl},
@@ -330,7 +330,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 },
                 invalid_date_purl: {
                     "key": invalid_date_key,
-                    "mapping": {"repository": invalid_date_repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": invalid_date_repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": invalid_date_repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps3", "sha256": "c" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": invalid_date_purl},
@@ -476,7 +476,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
             "packages": {
                 pkg_purl: {
                     "key": pkg_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps", "sha256": "a" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": pkg_purl},
@@ -708,7 +708,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
             "packages": {
                 p1: {
                     "key": k1,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps1", "sha256": "a" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": p1},
@@ -716,7 +716,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 },
                 p2: {
                     "key": k2,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps2", "sha256": "b" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": p2},
@@ -847,7 +847,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
             "packages": {
                 plain_purl: {
                     "key": plain_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {"status": "ok", "ids": ["GHSA-plain"], "evidence": ev0},
                     "artifact": {"status": "ok", "registry_purl": plain_purl},
@@ -855,7 +855,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
                 },
                 paged_purl: {
                     "key": paged_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {
                         "status": "ok",
@@ -869,7 +869,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
                 },
                 inc_purl: {
                     "key": inc_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {
                         "status": "incomplete",
@@ -883,7 +883,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
                 },
                 inc_empty_purl: {
                     "key": inc_empty_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {
                         "status": "incomplete",
@@ -1097,7 +1097,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
             "packages": {
                 pkg_a: {
                     "key": pkg_a_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {
                         "status": "ok",
@@ -1109,7 +1109,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
                 },
                 pkg_b: {
                     "key": pkg_b_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {
                         "status": "incomplete",
@@ -1130,7 +1130,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
                 },
                 pkg_c: {
                     "key": pkg_c_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {
                         "status": "ok",
@@ -1270,7 +1270,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
                 "packages": {
                     pkg_purl: {
                         "key": pkg_key,
-                        "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                        "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                         "metadata": {"evidence": {"url": "https://deps.dev", "collected_at": t1, "sha256": "d" * 64}},
                         "osv": osv,
                         "artifact": {"status": "ok", "registry_purl": pkg_purl},
@@ -1551,7 +1551,7 @@ class GuacDatasetAndSbomRobustness(unittest.TestCase):
             "packages": {
                 root_purl: {
                     "key": root_key,
-                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "mapping": {"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
                     "metadata": {"evidence": meta_ev},
                     "osv": {"status": "ok", "ids": ["GHSA-root"], "evidence": {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t1, "sha256": sha64}},
                     "artifact": {"status": "ok", "registry_purl": root_purl},
@@ -1621,7 +1621,12 @@ class GuacDatasetAndSbomRobustness(unittest.TestCase):
         # Malformed package + invalid mapping/metadata -> safely skipped without crashes and recorded in verification failures.
         bad_ds = copy.deepcopy(valid_ds)
         bad_ds["packages"]["pkg:pypi/bad-entry@1.0"] = None
-        bad_ds["packages"][dep_purl]["mapping"] = {"repository": "github.com/org/no-meta", "status": "mapped"}
+        bad_ds["packages"][dep_purl]["mapping"] = {
+            "repository": "github.com/org/no-meta",
+            "status": "verified",
+            "confidence": "verified",
+            "candidates": [{"repository": "github.com/org/no-meta", "provenance": "PYPI_PUBLISH_ATTESTATION"}],
+        }
         bad_ds["packages"][dep_purl]["metadata"] = None
 
         class PartialBadGQL(ControlGQL):
@@ -1820,6 +1825,218 @@ class GuacDatasetAndSbomRobustness(unittest.TestCase):
                 {"ref": "pkg:pypi/part@1.0", "dependsOn": ["pkg:pypi/dep2@1.0"]},
             ],
         )
+
+    def test_ingest_writes_utf8_lf_log_and_resolves_windows_guacone_path(self):
+        seen_subproc = []
+
+        class EmptyGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                return {"packages": [], "IsDependency": [], "HasSourceAt": [], "scorecards": [], "CertifyVuln": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp) / "café — run"
+            pilot.write_json(run_dir / "dataset.json", {"collected_at": "2026-12-13T00:00:00Z", "projects": [], "packages": {}, "scorecards": {}})
+            pilot.write_json(run_dir / "syft.cdx.json", {"components": []})
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "tools\\guacone.exe"})()
+
+            def fake_run(cmd, **kwargs):
+                seen_subproc.append((cmd[0], kwargs.get("encoding"), kwargs.get("errors")))
+                return type("Proc", (), {"stdout": "ok — 日本語\r\n", "stderr": "warn café\r\n", "check_returncode": lambda self: None})()
+
+            with patch.object(guac, "GraphQL", EmptyGQL), patch.object(guac.subprocess, "run", side_effect=fake_run):
+                guac.ingest(args)
+            log_bytes = (run_dir / "guac" / "ingest.log").read_bytes()
+        self.assertEqual(seen_subproc, [(str(Path("tools\\guacone.exe").resolve()), "utf-8", "replace")])
+        self.assertNotIn(b"\r", log_bytes)
+        self.assertEqual(log_bytes.decode("utf-8"), "ok — 日本語\nwarn café\n")
+
+    def test_ambiguous_or_inferred_mappings_cannot_produce_has_source_at_or_scorecard_verification(self):
+        t1 = "2026-12-13T00:00:00Z"
+        sha64 = "a" * 64
+        meta_ev = {"url": "https://deps.dev", "collected_at": t1, "sha256": sha64}
+        ver_key = {"system": "PYPI", "name": "verified-pkg", "version": "1.0"}
+        amb_key = {"system": "NPM", "name": "ambiguous-pkg", "version": "1.0.0"}
+        inf_key = {"system": "NPM", "name": "inferred-pkg", "version": "1.0.0"}
+        ver_purl = pilot.purl(ver_key)
+        amb_purl = pilot.purl(amb_key)
+        inf_purl = pilot.purl(inf_key)
+        ds = {
+            "collected_at": t1,
+            "projects": [],
+            "packages": {
+                ver_purl: {
+                    "key": ver_key,
+                    "mapping": {"repository": "github.com/org/verified", "status": "verified", "confidence": "verified", "candidates": [{"repository": "github.com/org/verified", "provenance": "PYPI_PUBLISH_ATTESTATION"}]},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": []},
+                },
+                amb_purl: {
+                    "key": amb_key,
+                    "mapping": {"repository": "github.com/org/fork", "status": "ambiguous", "confidence": "ambiguous", "candidates": [{"repository": "github.com/org/fork"}, {"repository": "github.com/org/upstream"}]},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": []},
+                },
+                inf_purl: {
+                    "key": inf_key,
+                    "mapping": {"repository": "github.com/org/inferred", "status": "inferred", "confidence": "inferred", "candidates": [{"repository": "github.com/org/inferred"}]},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": []},
+                },
+            },
+            "scorecards": {
+                "github.com/org/verified": {"status": "ok", "data": {"score": 9.0, "date": "2026-12-01", "checks": []}, "evidence": meta_ev},
+                "github.com/org/fork": {"status": "ok", "data": {"score": 2.0, "date": "2026-12-01", "checks": []}, "evidence": meta_ev},
+                "github.com/org/inferred": {"status": "ok", "data": {"score": 8.0, "date": "2026-12-01", "checks": []}, "evidence": meta_ev},
+            },
+        }
+        calls = []
+
+        class MappingGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                calls.append((query, variables))
+                if "ingest" in query:
+                    return {}
+                return {
+                    "packages": [{"namespaces": [{"names": [{"versions": [{"purl": ver_purl}, {"purl": amb_purl}, {"purl": inf_purl}]}]}]}],
+                    "IsDependency": [],
+                    "HasSourceAt": [{
+                        "id": "h1",
+                        "package": {"namespaces": [{"names": [{"versions": [{"purl": ver_purl}]}]}]},
+                        "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "verified"}]}]},
+                    }],
+                    "scorecards": [{
+                        "id": "sc1",
+                        "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "verified"}]}]},
+                        "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+                    }],
+                    "CertifyVuln": [],
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            pilot.write_json(run_dir / "dataset.json", ds)
+            pilot.write_json(run_dir / "syft.cdx.json", {"components": []})
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", MappingGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                with self.assertRaisesRegex(ValueError, "Source associations were skipped"):
+                    guac.ingest(args)
+            v = pilot.read_json(run_dir / "guac" / "verification.json")
+        hsa_call = next(vars_dict for q, vars_dict in calls if "ingestHasSourceAts" in q)
+        self.assertEqual([item["packageInput"]["name"] for item in hsa_call["p"]], ["verified-pkg"])
+        self.assertEqual(v["counts"]["expected_source_associations"], 1)
+        self.assertEqual(v["counts"]["skipped_source_associations"], 1)
+        self.assertEqual(v["counts"]["excluded_inferred_mappings"], 1)
+        self.assertEqual(sorted(v["unmapped_scorecards"]), ["github.com/org/fork", "github.com/org/inferred"])
+
+    def test_joined_sbom_normalizes_pypi_preserves_original_and_separates_qualifiers(self):
+        pypi_id = "pkg:pypi/typing-extensions@4.12.2"
+        arch_id = "pkg:pypi/numpy@2.0.0?arch=x86_64"
+        bad_id = "pkg:unknown-eco/foo@1.0"
+        ds = {
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [],
+            "packages": {
+                pypi_id: {"key": {"system": "PYPI", "name": "typing-extensions", "version": "4.12.2"}, "artifact": {"status": "ok"}, "syft_observed": True},
+                arch_id: {"key": {"system": "PYPI", "name": "numpy", "version": "2.0.0"}, "artifact": {"status": "ok"}, "syft_observed": False},
+                bad_id: {"key": {"system": "PYPI", "name": "foo", "version": "1.0"}, "artifact": {"status": "ok"}, "syft_observed": None},
+            },
+        }
+        syft = {
+            "components": [
+                {"purl": "pkg:pypi/Typing_Extensions@4.12.2?vcs_url=https://example.com", "hashes": [{"alg": "SHA-256", "content": "py"}]},
+                {"purl": "pkg:pypi/numpy@2.0.0?arch=aarch64", "hashes": [{"alg": "SHA-256", "content": "arm"}]},
+                {"purl": bad_id, "hashes": [{"alg": "SHA-256", "content": "nope"}]},
+            ]
+        }
+        cdx = guac.joined_sbom(ds, syft)
+        by_purl = {c["purl"]: c for c in cdx["components"]}
+        py_props = {p["name"]: p["value"] for p in by_purl[pypi_id]["properties"]}
+        self.assertEqual(py_props["bear:syft-purl"], "pkg:pypi/Typing_Extensions@4.12.2")
+        self.assertEqual(py_props["bear:syft-normalized-purl"], pypi_id)
+        self.assertEqual(by_purl[pypi_id]["hashes"], [{"alg": "SHA-256", "content": "py"}])
+        self.assertNotIn("hashes", by_purl[arch_id])
+        self.assertNotIn("hashes", by_purl[bad_id])
+
+    def test_inferred_or_legacy_mapped_without_verified_provenance_does_not_fail_unrelated_verified_ingest(self):
+        t1 = "2026-12-14T00:00:00Z"
+        sha64 = "a" * 64
+        meta_ev = {"url": "https://deps.dev", "collected_at": t1, "sha256": sha64}
+        ver_key = {"system": "PYPI", "name": "verified-pkg", "version": "1.0"}
+        leg_key = {"system": "NPM", "name": "legacy-unverified", "version": "1.0.0"}
+        ver_purl = pilot.purl(ver_key)
+        leg_purl = pilot.purl(leg_key)
+        ver_repo = "github.com/org/verified"
+        leg_repo = "github.com/org/legacy-unverified"
+        ds = {
+            "collected_at": t1,
+            "projects": [],
+            "packages": {
+                ver_purl: {
+                    "key": ver_key,
+                    "mapping": {"repository": ver_repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": ver_repo, "provenance": "SLSA_ATTESTATION"}]},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": []},
+                },
+                leg_purl: {
+                    "key": leg_key,
+                    "mapping": {"repository": leg_repo, "status": "mapped", "candidates": [{"repository": leg_repo, "provenance": "UNVERIFIED_METADATA"}]},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": []},
+                },
+            },
+            "scorecards": {
+                ver_repo: {"status": "ok", "data": {"score": 9.0, "date": "2026-12-01", "checks": []}, "evidence": meta_ev},
+            },
+        }
+        calls = []
+
+        class ValidControlGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                calls.append((query, variables))
+                if "ingest" in query:
+                    return {}
+                return {
+                    "packages": [{"namespaces": [{"names": [{"versions": [{"purl": ver_purl}, {"purl": leg_purl}]}]}]}],
+                    "IsDependency": [],
+                    "HasSourceAt": [{
+                        "id": "h1",
+                        "package": {"namespaces": [{"names": [{"versions": [{"purl": ver_purl}]}]}]},
+                        "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "verified"}]}]},
+                    }],
+                    "scorecards": [{
+                        "id": "sc1",
+                        "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "verified"}]}]},
+                        "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+                    }],
+                    "CertifyVuln": [],
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            pilot.write_json(run_dir / "dataset.json", ds)
+            pilot.write_json(run_dir / "syft.cdx.json", {"components": []})
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", ValidControlGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                guac.ingest(args)
+            v = pilot.read_json(run_dir / "guac" / "verification.json")
+        self.assertIs(v["verified"], True)
+        self.assertEqual(v["counts"]["expected_source_associations"], 1)
+        self.assertEqual(v["counts"]["excluded_inferred_mappings"], 1)
+        self.assertEqual(v["excluded_inferred_mappings"], [{"purl": leg_purl, "repository": leg_repo, "reason": "unverified_mapping_provenance"}])
+        hsa_call = next(vars_dict for q, vars_dict in calls if "ingestHasSourceAts" in q)
+        self.assertEqual([item["packageInput"]["name"] for item in hsa_call["p"]], ["verified-pkg"])
+
 
 
 if __name__ == "__main__":

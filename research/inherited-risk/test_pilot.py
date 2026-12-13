@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import pilot
 
@@ -1756,6 +1757,116 @@ class ScorecardCasingRecovery(unittest.TestCase):
         self.assertEqual(pilot.scorecard_value(second), 8.2)
         self.assertEqual(second["casing_recovery"]["selection_reason"], "canonical_result_newer")
 
+    def test_canonical_github_repo_normalizes_variants_and_rejects_malformed(self):
+        for raw, expected_clean, expected_canon in (
+            ("https://github.com/ExampleOrg/ExampleProject", "github.com/ExampleOrg/ExampleProject", "github.com/exampleorg/exampleproject"),
+            ("https://github.com/exampleorg/exampleproject", "github.com/exampleorg/exampleproject", "github.com/exampleorg/exampleproject"),
+            ("github.com/ExampleOrg/ExampleProject", "github.com/ExampleOrg/ExampleProject", "github.com/exampleorg/exampleproject"),
+            ("https://github.com/ExampleOrg/ExampleProject.git", "github.com/ExampleOrg/ExampleProject", "github.com/exampleorg/exampleproject"),
+            ("git+https://GitHub.com/ExampleOrg/ExampleProject.git/", "github.com/ExampleOrg/ExampleProject", "github.com/exampleorg/exampleproject"),
+            (" http://github.com/ExampleOrg/ExampleProject/ ", "github.com/ExampleOrg/ExampleProject", "github.com/exampleorg/exampleproject"),
+        ):
+            self.assertEqual(pilot.clean_github_repo(raw), expected_clean)
+            self.assertEqual(pilot.canonical_github_repo(raw), expected_canon)
+
+        for bad in (
+            None,
+            123,
+            "",
+            "   ",
+            "https://gitlab.com/org/repo",
+            "https://github.com/org",
+            "https://github.com/org/repo/extra",
+            "https://github.com//repo",
+            "https://github.com/../repo",
+            "https://github.com/org/repo?tab=readme",
+            "https://github.com/org/repo#frag",
+            "https://user@github.com/org/repo",
+            "https://github.com/org/my repo",
+            "ssh://git@github.com/org/repo.git",
+        ):
+            self.assertIsNone(pilot.clean_github_repo(bad))
+            self.assertIsNone(pilot.canonical_github_repo(bad))
+
+    def test_fetch_scorecard_rejects_malformed_url_and_mismatched_initial_repo(self):
+        http_bad = MockHTTP({})
+        res_bad = pilot.fetch_scorecard(http_bad, "https://gitlab.com/org/repo")
+        self.assertEqual(http_bad.calls, [])
+        self.assertEqual(res_bad["status"], "invalid")
+        self.assertEqual(res_bad["casing_recovery"]["selection_reason"], "invalid_repository_identifier")
+
+        repo = "github.com/exampleorg/exampleproject"
+        sc_url = pilot.scorecard_url(repo)
+        gp_url = pilot.project_url(repo)
+        http_mismatch = MockHTTP({
+            sc_url: self.ok_scorecard(sc_url, score=9.0, date="2026-12-01", repo="github.com/unrelated/other"),
+            gp_url: {"status": "ok", "evidence": self.evidence(gp_url, 200), "data": {"scorecard": {"repository": {"name": repo}}}},
+        })
+        res_mismatch = pilot.fetch_scorecard(http_mismatch, repo)
+        self.assertEqual(res_mismatch["status"], "invalid")
+        self.assertEqual(res_mismatch["validation_error"], "repository_mismatch")
+
+    def test_equivalent_github_urls_share_normalized_lookup_and_mixed_case_falls_back_to_canonical(self):
+        canonical = "github.com/exampleorg/exampleproject"
+        mixed = "github.com/ExampleOrg/ExampleProject"
+        sc_mixed = pilot.scorecard_url(mixed)
+        sc_canon = pilot.scorecard_url(canonical)
+        gp_url = pilot.project_url(canonical)
+        responses = {
+            sc_mixed: self.not_found(sc_mixed),
+            gp_url: {"status": "error", "evidence": self.evidence(gp_url, 503), "data": None},
+            sc_canon: self.ok_scorecard(sc_canon, score=7.8, date="2026-12-01", repo=canonical),
+        }
+        http = MockHTTP(responses)
+        r1 = pilot.fetch_scorecard(http, "https://github.com/ExampleOrg/ExampleProject.git")
+        r2 = pilot.fetch_scorecard(http, "github.com/ExampleOrg/ExampleProject/")
+        self.assertEqual(r1["status"], "ok")
+        self.assertEqual(pilot.scorecard_value(r1), 7.8)
+        self.assertEqual(r1["casing_recovery"]["canonical_repository"], canonical)
+        self.assertEqual(r1["casing_recovery"]["initial_repository"], mixed)
+        self.assertEqual(r1["casing_recovery"]["retry_attempted"], True)
+        self.assertEqual(r1["casing_recovery"]["selection_reason"], "recovered_from_not_found")
+        self.assertEqual(r2["casing_recovery"]["initial_repository"], mixed)
+        self.assertEqual(r2["casing_recovery"]["canonical_repository"], canonical)
+
+        # Transient error (429 / 503) stops immediately without retrying canonical casing.
+        http_429 = MockHTTP({sc_canon: {"status": "error", "evidence": self.evidence(sc_canon, 429), "data": None}})
+        res_429 = pilot.fetch_scorecard(http_429, "https://github.com/exampleorg/exampleproject")
+        self.assertEqual(http_429.calls, [sc_canon])
+        self.assertEqual(res_429["status"], "error")
+        self.assertFalse(res_429["casing_recovery"]["retry_attempted"])
+
+    def test_invalid_initial_with_unavailable_get_project_skips_identical_retry_only(self):
+        canonical = "github.com/exampleorg/exampleproject"
+        mixed = "github.com/ExampleOrg/ExampleProject"
+        sc_canon = pilot.scorecard_url(canonical)
+        sc_mixed = pilot.scorecard_url(mixed)
+        gp_url = pilot.project_url(canonical)
+
+        # Already canonical: invalid initial + unavailable GetProject must NOT issue a duplicate identical request.
+        http_canon = MockHTTP({
+            sc_canon: self.ok_scorecard(sc_canon, score=9.0, date="2026-12-01", repo="github.com/unrelated/other"),
+            gp_url: {"status": "not_found", "evidence": self.evidence(gp_url, 404), "data": None},
+        })
+        res_canon = pilot.fetch_scorecard(http_canon, canonical)
+        self.assertEqual(http_canon.calls, [sc_canon, gp_url])
+        self.assertEqual(res_canon["status"], "invalid")
+        self.assertEqual(res_canon["validation_error"], "repository_mismatch")
+        self.assertFalse(res_canon["casing_recovery"]["retry_attempted"])
+        self.assertEqual(res_canon["casing_recovery"]["selection_reason"], "initial_repository_mismatch")
+
+        # Non-canonical initial: invalid initial + unavailable GetProject still retries canonical lowercase once.
+        http_mixed = MockHTTP({
+            sc_mixed: self.ok_scorecard(sc_mixed, score=9.0, date="2026-12-01", repo="github.com/unrelated/other"),
+            gp_url: {"status": "error", "evidence": self.evidence(gp_url, 503), "data": None},
+            sc_canon: self.ok_scorecard(sc_canon, score=7.5, date="2026-12-01", repo=canonical),
+        })
+        res_mixed = pilot.fetch_scorecard(http_mixed, mixed)
+        self.assertEqual(http_mixed.calls, [sc_mixed, gp_url, sc_canon])
+        self.assertEqual(res_mixed["status"], "ok")
+        self.assertEqual(pilot.scorecard_value(res_mixed), 7.5)
+        self.assertTrue(res_mixed["casing_recovery"]["retry_attempted"])
+
 
 class EncodingAndLineEndings(unittest.TestCase):
     def fixture_dataset(self, root_name="pkg:pypi/café-α@1.0"):
@@ -1823,6 +1934,65 @@ class EncodingAndLineEndings(unittest.TestCase):
                 self.assertNotIn(b"\r", raw, filename)
                 self.assertTrue(raw.endswith(b"\n"), filename)
                 raw.decode("utf-8")
+
+    def test_write_text_utf8_normalizes_newlines_and_supports_unicode_space_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = Path(tmp) / "café dir" / "sub α" / "notes.txt"
+            pilot.write_text_utf8(out_path, "line1\r\nline2\rline3 — 日本語\r\n")
+            raw = out_path.read_bytes()
+        self.assertNotIn(b"\r", raw)
+        self.assertEqual(raw.decode("utf-8"), "line1\nline2\nline3 — 日本語\n")
+
+    def test_read_json_rejects_invalid_utf8_bytes_explicitly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_path = Path(tmp) / "bad.json"
+            bad_path.write_bytes(b'{"bad": "\xff\xfe"}')
+            with self.assertRaises(UnicodeDecodeError):
+                pilot.read_json(bad_path)
+
+    def test_resolve_executable_and_collect_subprocess_encoding(self):
+        self.assertEqual(pilot.resolve_executable("syft"), "syft")
+        self.assertEqual(pilot.resolve_executable("tools\\syft with spaces\\syft.exe"), str(Path("tools\\syft with spaces\\syft.exe").resolve()))
+        with self.assertRaises(ValueError):
+            pilot.resolve_executable("   ")
+
+        pkg_key = key("example", "1.0", "PYPI")
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-08T00:00:00Z", "sha256": "a" * 64}
+        responses = {
+            pilot.dependency_url(pkg_key) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": [{"versionKey": pkg_key, "relation": "SELF"}], "edges": []},
+            },
+            pilot.dependency_url(pkg_key): {"status": "ok", "evidence": ev, "data": {"relatedProjects": []}},
+            "https://api.osv.dev/v1/querybatch": {"status": "ok", "evidence": ev, "data": {"results": [{}]}},
+        }
+        seen_kwargs = []
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp) / "run with spaces — α"
+            sample_path = tmp_path / "sample.json"
+            pilot.write_json(sample_path, {"projects": [pkg_key]})
+            out_dir = tmp_path / "out"
+
+            def fake_run(cmd, **kwargs):
+                seen_kwargs.append((cmd[0], kwargs.get("encoding"), kwargs.get("errors")))
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                (out_dir / "syft.json").write_text(json.dumps({"artifacts": []}), encoding="utf-8")
+                (out_dir / "syft.cdx.json").write_text(json.dumps({"components": []}), encoding="utf-8")
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(sample_path), "output": str(out_dir), "syft": "bin\\syft.exe"})()
+            with patch.object(pilot, "HTTP", return_value=MockHTTP(responses)), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "unavailable", "reason": "skip"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+        self.assertEqual(len(seen_kwargs), 2)
+        for binary_used, encoding, errors in seen_kwargs:
+            self.assertEqual(binary_used, str(Path("bin\\syft.exe").resolve()))
+            self.assertEqual(encoding, "utf-8")
+            self.assertEqual(errors, "replace")
+
 
 
 class OsvBatchPagination(unittest.TestCase):
@@ -2551,6 +2721,1303 @@ class ImportedDatasetRobustness(unittest.TestCase):
             with patch.object(sys, "argv", ["pilot.py", "export", "--run", str(bad_src), "--output", str(dst)]):
                 with self.assertRaises(ValueError):
                     pilot.main()
+
+
+class ArtifactIntegritySha512(unittest.TestCase):
+    def test_valid_manifest_export_and_verify_cli_preserve_sha256_provenance(self):
+        ds = {
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [{"root": "pkg:pypi/a@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/a@1.0", "depth": 0}], "edges": []}],
+            "packages": {
+                "pkg:pypi/a@1.0": {
+                    "key": {"system": "PYPI", "name": "a", "version": "1.0"},
+                    "osv": {"status": "ok", "ids": [], "evidence": {"sha256": "b" * 64, "collected_at": "2026-12-13T00:00:00Z"}},
+                }
+            },
+            "scorecards": {},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            dst = Path(tmp) / "dst"
+            pilot.write_json(src / "dataset.json", ds)
+            with patch.object(sys, "argv", ["pilot.py", "export", "--run", str(src), "--output", str(dst)]):
+                pilot.main()
+            manifest = pilot.read_json(dst / "artifact-integrity.json")
+            self.assertEqual(manifest["algorithm"], "sha512")
+            artifacts = {entry["artifact"]: entry for entry in manifest["artifacts"]}
+            self.assertEqual(set(artifacts), {"analysis.json", "dataset.json", "report.txt"})
+            for name, entry in artifacts.items():
+                self.assertEqual(entry["algorithm"], "sha512")
+                self.assertEqual(len(entry["digest"]), 128)
+                self.assertEqual(entry["size_bytes"], (dst / name).stat().st_size)
+
+            # SHA-256 provenance inside dataset.json stays intact.
+            exported = pilot.read_json(dst / "dataset.json")
+            self.assertEqual(exported["packages"]["pkg:pypi/a@1.0"]["osv"]["evidence"]["sha256"], "b" * 64)
+
+            with patch.object(sys, "argv", ["pilot.py", "verify-artifacts", "--run", str(dst)]):
+                pilot.main()
+
+    def test_detects_modified_truncated_missing_and_invalid_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            target = run_dir / "analysis.json"
+            pilot.write_json(target, {"ok": True})
+            manifest = pilot.write_integrity_manifest(run_dir, artifacts=["analysis.json"])
+            self.assertTrue(pilot.verify_integrity_manifest(run_dir)["verified"])
+
+            # Modified content.
+            target.write_text('{"ok": false}\n', encoding="utf-8", newline="\n")
+            mod_res = pilot.verify_integrity_manifest(run_dir)
+            self.assertFalse(mod_res["verified"])
+            self.assertEqual(mod_res["status"], "digest_mismatch")
+
+            # Truncated file.
+            target.write_text('{"ok', encoding="utf-8", newline="\n")
+            trunc_res = pilot.verify_integrity_manifest(run_dir)
+            self.assertFalse(trunc_res["verified"])
+            self.assertEqual(trunc_res["status"], "digest_mismatch")
+            self.assertIn("truncated", trunc_res["failures"][0]["reason"])
+
+            # Missing artifact.
+            target.unlink()
+            miss_res = pilot.verify_integrity_manifest(run_dir)
+            self.assertFalse(miss_res["verified"])
+            self.assertEqual(miss_res["status"], "artifact_missing")
+
+            # Missing manifest.
+            (run_dir / "artifact-integrity.json").unlink()
+            no_man = pilot.verify_integrity_manifest(run_dir)
+            self.assertFalse(no_man["verified"])
+            self.assertEqual(no_man["status"], "manifest_missing")
+
+            # Unsupported algorithm, invalid digests, malformed manifests, unsafe path.
+            pilot.write_json(target, {"ok": True})
+            bad_manifests = [
+                ("bad-json", "{not-json", "malformed_manifest"),
+                ("non-dict", [], "malformed_manifest"),
+                ("bad-schema", {"schema_version": 2, "algorithm": "sha512", "artifacts": manifest["artifacts"]}, "malformed_manifest"),
+                ("missing-top-algo", {"artifacts": manifest["artifacts"]}, "malformed_manifest"),
+                ("null-top-algo", {"algorithm": None, "artifacts": manifest["artifacts"]}, "malformed_manifest"),
+                ("empty-artifacts", {"algorithm": "sha512", "artifacts": []}, "malformed_manifest"),
+                ("top-algo", {"algorithm": "sha256", "artifacts": manifest["artifacts"]}, "unsupported_algorithm"),
+                ("entry-algo", {"algorithm": "sha512", "artifacts": [{**manifest["artifacts"][0], "algorithm": "sha256"}]}, "unsupported_algorithm"),
+                ("short-digest", {"algorithm": "sha512", "artifacts": [{**manifest["artifacts"][0], "digest": "a" * 127}]}, "invalid_digest"),
+                ("nonhex-digest", {"algorithm": "sha512", "artifacts": [{**manifest["artifacts"][0], "digest": "g" * 128}]}, "invalid_digest"),
+                ("unicode-digest", {"algorithm": "sha512", "artifacts": [{**manifest["artifacts"][0], "digest": "٢" * 128}]}, "invalid_digest"),
+                ("bool-size", {"algorithm": "sha512", "artifacts": [{**manifest["artifacts"][0], "size_bytes": True}]}, "malformed_manifest"),
+                ("dup-artifact", {"algorithm": "sha512", "artifacts": [manifest["artifacts"][0], manifest["artifacts"][0]]}, "malformed_manifest"),
+                ("traversal", {"algorithm": "sha512", "artifacts": [{**manifest["artifacts"][0], "artifact": "../escape.json"}]}, "unsafe_artifact_path"),
+            ]
+            for label, payload, expected_status in bad_manifests:
+                man_path = run_dir / f"man-{label}.json"
+                if isinstance(payload, str):
+                    man_path.write_text(payload, encoding="utf-8")
+                else:
+                    pilot.write_json(man_path, payload)
+                res = pilot.verify_integrity_manifest(run_dir, manifest_path=man_path)
+                self.assertFalse(res["verified"], label)
+                self.assertEqual(res["status"], expected_status, label)
+
+            # Completeness check detects missing or substituted/extra expected artifacts in a fresh directory.
+            comp_dir = run_dir / "completeness"
+            comp_dir.mkdir()
+            pilot.write_json(comp_dir / "analysis.json", {"ok": True})
+            pilot.write_json(comp_dir / "dataset.json", {"projects": []})
+            pilot.write_integrity_manifest(comp_dir, artifacts=["analysis.json", "dataset.json"])
+            self.assertTrue(pilot.verify_integrity_manifest(comp_dir, expected_artifacts=["analysis.json", "dataset.json"])["verified"])
+            missing_expected = pilot.verify_integrity_manifest(comp_dir, expected_artifacts=["analysis.json", "dataset.json", "report.txt"])
+            self.assertFalse(missing_expected["verified"])
+            self.assertEqual(missing_expected["status"], "missing_manifest_entry")
+            unexpected_entry = pilot.verify_integrity_manifest(comp_dir, expected_artifacts=["analysis.json"])
+            self.assertFalse(unexpected_entry["verified"])
+            self.assertEqual(unexpected_entry["status"], "unexpected_manifest_entry")
+
+            # Outside symlink escape is rejected as unsafe_artifact_path when symlink creation is permitted.
+            outside_file = run_dir / "outside.json"
+            outside_file.write_text("{}\n", encoding="utf-8")
+            link_path = comp_dir / "escape-link.json"
+            try:
+                link_path.symlink_to(outside_file)
+            except OSError:
+                link_path = None
+            if link_path is not None:
+                escape_man = comp_dir / "man-symlink.json"
+                pilot.write_json(escape_man, {
+                    "schema_version": 1,
+                    "algorithm": "sha512",
+                    "artifacts": [{"artifact": "escape-link.json", "algorithm": "sha512", "digest": pilot.sha512_file(outside_file), "size_bytes": outside_file.stat().st_size}],
+                })
+                esc_res = pilot.verify_integrity_manifest(comp_dir, manifest_path=escape_man)
+                self.assertFalse(esc_res["verified"])
+                self.assertEqual(esc_res["status"], "unsafe_artifact_path")
+
+    def test_sha512_file_hashes_large_payload_incrementally(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            big_path = Path(tmp) / "large.bin"
+            payload = (b"bear-integrity-chunk-" * 120000)  # ~2.5 MB
+            big_path.write_bytes(payload)
+            self.assertEqual(pilot.sha512_file(big_path, chunk_size=65536), hashlib.sha512(payload).hexdigest())
+
+
+class PyPIWheelMetadata(unittest.TestCase):
+    def _build_wheel(self, entries, *, compression=zipfile.ZIP_DEFLATED):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=compression) as zf:
+            for item in entries:
+                if len(item) == 2:
+                    name, content = item
+                    zf.writestr(name, content)
+                else:
+                    info, content = item
+                    zf.writestr(info, content)
+        return buf.getvalue()
+
+    def test_valid_wheel_extracts_bounded_metadata_without_executing_code(self):
+        meta_bytes = (
+            b"Metadata-Version: 2.1\n"
+            b"Name: Some_Pkg\n"
+            b"Version: 1.2.3\n"
+            b"Requires-Python: >=3.11\n"
+            b"Requires-Dist: urllib3>=2.0\n"
+        )
+        wheel_bytes = self._build_wheel([
+            ("some_pkg-1.2.3.dist-info/METADATA", meta_bytes),
+            ("some_pkg/__init__.py", b"raise RuntimeError('must never execute')\n"),
+        ])
+        res = pilot.inspect_pypi_wheel_metadata(wheel_bytes, expected_name="some-pkg", expected_version="1.2.3")
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["folder"], "some_pkg-1.2.3.dist-info")
+        self.assertEqual(res["metadata"]["name"], "Some_Pkg")
+        self.assertEqual(res["metadata"]["version"], "1.2.3")
+        self.assertEqual(res["metadata"]["requires_python"], ">=3.11")
+        self.assertEqual(res["metadata"]["requires_dist"], ["urllib3>=2.0"])
+
+    def test_rejects_invalid_zip_missing_nested_oversized_traversal_symlink_entries_and_mismatch(self):
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(b"not-a-zip")["status"], "invalid_archive")
+
+        no_meta = self._build_wheel([("pkg/__init__.py", b"x = 1\n")])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(no_meta)["status"], "missing_metadata")
+
+        nested_meta = self._build_wheel([("sub/pkg-1.0.dist-info/METADATA", b"Name: pkg\nVersion: 1.0\n")])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(nested_meta)["status"], "missing_metadata")
+
+        small_meta = b"Name: pkg\nVersion: 1.0\n"
+        oversized_archive = self._build_wheel([("pkg-1.0.dist-info/METADATA", small_meta), ("pkg/big.bin", b"x" * 2048)])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(oversized_archive, max_download=200)["status"], "oversized_archive")
+
+        big_meta = b"Name: pkg\nVersion: 1.0\nDescription: " + (b"a" * 5000)
+        oversized_meta = self._build_wheel([("pkg-1.0.dist-info/METADATA", big_meta)])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(oversized_meta, max_metadata_bytes=1024)["status"], "oversized_metadata")
+
+        ratio_bomb = self._build_wheel([("pkg-1.0.dist-info/METADATA", b"Name: pkg\nVersion: 1.0\n"), ("zero.bin", b"\x00" * 50000)])
+        self.assertEqual(
+            pilot.inspect_pypi_wheel_metadata(ratio_bomb, max_compression_ratio=10)["status"],
+            "oversized_archive",
+        )
+
+        too_many = self._build_wheel([("pkg-1.0.dist-info/METADATA", small_meta)] + [(f"f{i}.py", b"") for i in range(12)])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(too_many, max_entries=5)["status"], "excessive_archive_entries")
+
+        traversal = self._build_wheel([("../evil.dist-info/METADATA", small_meta)])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(traversal)["status"], "unsafe_archive_path")
+
+        syminfo = zipfile.ZipInfo("link")
+        syminfo.external_attr = 0o120777 << 16
+        symlink_whl = self._build_wheel([(syminfo, b"/etc/passwd"), ("pkg-1.0.dist-info/METADATA", small_meta)])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(symlink_whl)["status"], "unsafe_archive_path")
+
+        wrong_name = self._build_wheel([("other-1.0.dist-info/METADATA", b"Name: other\nVersion: 1.0\n")])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(wrong_name, expected_name="pkg", expected_version="1.0")["status"], "metadata_identity_mismatch")
+
+        wrong_ver = self._build_wheel([("pkg-2.0.dist-info/METADATA", b"Name: pkg\nVersion: 2.0\n")])
+        self.assertEqual(pilot.inspect_pypi_wheel_metadata(wrong_ver, expected_name="pkg", expected_version="1.0")["status"], "metadata_identity_mismatch")
+
+    def test_artifact_metadata_handles_timeout_partial_unsupported_and_valid_pypi_wheel(self):
+        pkg_key = key("demo-pkg", "1.0.0", "PYPI")
+        reg_url = "https://pypi.org/pypi/demo-pkg/1.0.0/json"
+        whl_url = "https://files.pythonhosted.org/packages/demo_pkg-1.0.0-py3-none-any.whl"
+        wheel_bytes = self._build_wheel([("demo_pkg-1.0.0.dist-info/METADATA", b"Name: demo-pkg\nVersion: 1.0.0\n")])
+        ev_ok = {"url": whl_url, "http_status": 200, "error": None, "collected_at": "2026-12-13T00:00:00Z", "sha256": pilot.digest(wheel_bytes)}
+
+        class FakeWheelHTTP:
+            def __init__(self, reg_payload, fetch_result):
+                self._reg = reg_payload
+                self._fetch = fetch_result
+
+            def json(self, url, payload=None):
+                return self._reg
+
+            def fetch(self, url, payload=None):
+                return self._fetch
+
+        valid_reg = {
+            "status": "ok",
+            "evidence": ev_ok,
+            "data": {
+                "info": {"version": "1.0.0"},
+                "urls": [{"packagetype": "bdist_wheel", "filename": "demo_pkg-1.0.0-py3-none-any.whl", "url": whl_url, "digests": {"sha256": pilot.digest(wheel_bytes)}}],
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / "meta"
+            res_ok = pilot.artifact_metadata(FakeWheelHTTP(valid_reg, (wheel_bytes, ev_ok)), pkg_key, dst)
+            self.assertEqual(res_ok["status"], "ok")
+            self.assertEqual(res_ok["wheel_metadata"]["name"], "demo-pkg")
+            self.assertTrue((dst / "demo_pkg-1.0.0.dist-info" / "METADATA").is_file())
+
+            # Partial / corrupted download fails checksum mismatch.
+            partial = wheel_bytes[:-10]
+            res_partial = pilot.artifact_metadata(FakeWheelHTTP(valid_reg, (partial, ev_ok)), pkg_key, dst)
+            self.assertEqual(res_partial["status"], "error")
+            self.assertIn("checksum mismatch", res_partial["reason"])
+
+            # Network timeout failure propagates clean error status.
+            res_timeout = pilot.artifact_metadata(FakeWheelHTTP(valid_reg, (b"", {**ev_ok, "error": "timed out"})), pkg_key, dst)
+            self.assertEqual(res_timeout["status"], "error")
+            self.assertIn("timed out", res_timeout["reason"])
+
+            # Unsupported wheel filename.
+            bad_fmt_reg = {
+                "status": "ok",
+                "evidence": ev_ok,
+                "data": {"info": {"version": "1.0.0"}, "urls": [{"packagetype": "bdist_wheel", "filename": "demo.tar.gz", "url": whl_url, "digests": {"sha256": pilot.digest(wheel_bytes)}}]},
+            }
+            res_bad_fmt = pilot.artifact_metadata(FakeWheelHTTP(bad_fmt_reg, (wheel_bytes, ev_ok)), pkg_key, dst)
+            self.assertEqual(res_bad_fmt["status"], "unsupported_format")
+
+
+class HTTPReliability(unittest.TestCase):
+    def _stream_response(self, status, body=b"", headers=None):
+        class StreamResp(io.BytesIO):
+            def __init__(self, code, raw, hdrs):
+                super().__init__(raw)
+                self.status = code
+                self.headers = hdrs or {}
+
+        return StreamResp(status, body, headers)
+
+    def test_cache_keys_isolate_headers_versions_and_track_stale_or_failed_entries(self):
+        calls = []
+
+        def fake_urlopen(req, timeout=30):
+            calls.append((req.full_url, dict(req.header_items())))
+            return self._stream_response(200, json.dumps({"url": req.full_url, "accept": req.headers.get("Accept")}).encode("utf-8"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            client = pilot.HTTP(tmp)
+            with patch.object(pilot, "urlopen", side_effect=fake_urlopen):
+                r1 = client.json("https://api.example.test/pkg/1.0.0")
+                r2 = client.json("https://api.example.test/pkg/2.0.0")
+                r3 = client.json("https://api.example.test/pkg/1.0.0", headers={"Accept": "application/vnd.pypi.simple.v1+json"})
+                r1_cached = client.json("https://api.example.test/pkg/1.0.0")
+            self.assertEqual(len(calls), 3)
+            self.assertEqual(r1["data"], r1_cached["data"])
+            self.assertNotEqual(r1["data"], r2["data"])
+            self.assertNotEqual(r1["data"], r3["data"])
+            self.assertEqual(client.cache_events[-1]["cached"], True)
+            self.assertIsNotNone(client.cache_events[-1]["age_seconds"])
+
+            # Stale cache re-fetches when max_cache_age=0.
+            stale_client = pilot.HTTP(tmp, max_cache_age=-1)
+            with patch.object(pilot, "urlopen", side_effect=fake_urlopen):
+                stale_client.json("https://api.example.test/pkg/1.0.0")
+            self.assertEqual(len(calls), 4)
+            self.assertFalse(stale_client.cache_events[-1]["cached"])
+
+        # Failed cached entry is never treated as success and is re-fetched when allow_cached_errors=False.
+        with tempfile.TemporaryDirectory() as tmp:
+            responses = [
+                self._stream_response(503, b"down"),
+                self._stream_response(200, b'{"ok": true}'),
+            ]
+
+            def retry_urlopen(req, timeout=30):
+                item = responses.pop(0)
+                if item.status >= 400:
+                    raise pilot.HTTPError(req.full_url, item.status, "err", {}, item)
+                return item
+
+            client_no_err_cache = pilot.HTTP(tmp, max_retries=1, allow_cached_errors=False)
+            with patch.object(pilot, "urlopen", side_effect=retry_urlopen):
+                first_fail = client_no_err_cache.json("https://api.example.test/flaky")
+                second_ok = client_no_err_cache.json("https://api.example.test/flaky")
+            self.assertEqual(first_fail["status"], "error")
+            self.assertEqual(first_fail["failure_kind"], "unavailable")
+            self.assertEqual(second_ok["status"], "ok")
+            self.assertEqual(second_ok["data"], {"ok": True})
+
+            # Default cache replay of stored error must still remain an error, never "ok".
+            fail_only = pilot.HTTP(tmp, max_retries=1)
+            fail_only.fetch("https://api.example.test/perm404") if False else None
+        with tempfile.TemporaryDirectory() as tmp:
+            def err_urlopen(req, timeout=30):
+                raise pilot.HTTPError(req.full_url, 500, "err", {}, io.BytesIO(b"fail"))
+
+            c = pilot.HTTP(tmp, max_retries=1)
+            with patch.object(pilot, "urlopen", side_effect=err_urlopen):
+                e1 = c.json("https://api.example.test/err")
+            with patch.object(pilot, "urlopen", side_effect=AssertionError("unexpected fetch")):
+                e2 = c.json("https://api.example.test/err")
+            self.assertEqual(e1["status"], "error")
+            self.assertEqual(e2["status"], "error")
+
+    def test_redirects_validate_scheme_host_and_limit_while_recording_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            client = pilot.HTTP(tmp, max_redirects=2, max_retries=1)
+
+            # Valid 1-hop HTTPS redirect is followed and recorded.
+            def valid_redir(req, timeout=30):
+                if req.full_url == "https://api.example.test/start":
+                    return self._stream_response(302, headers={"Location": "https://cdn.example.test/final"})
+                return self._stream_response(200, b'{"reached": true}')
+
+            with patch.object(pilot, "urlopen", side_effect=valid_redir):
+                ok_res = client.json("https://api.example.test/start")
+            self.assertEqual(ok_res["status"], "ok")
+            self.assertEqual(ok_res["evidence"]["final_url"], "https://cdn.example.test/final")
+            self.assertEqual(
+                ok_res["evidence"]["redirect_chain"],
+                [{"from": "https://api.example.test/start", "to": "https://cdn.example.test/final", "status": 302}],
+            )
+
+            # HTTPS -> HTTP downgrade blocked cleanly.
+            def downgrade_redir(req, timeout=30):
+                return self._stream_response(302, headers={"Location": "http://insecure.example.test/x"})
+
+            with patch.object(pilot, "urlopen", side_effect=downgrade_redir):
+                down_res = client.json("https://api.example.test/downgrade")
+            self.assertEqual(down_res["status"], "error")
+            self.assertEqual(down_res["failure_kind"], "unsafe_redirect")
+
+            # Loopback redirect blocked cleanly.
+            def loopback_redir(req, timeout=30):
+                return self._stream_response(302, headers={"Location": "https://127.0.0.1/secret"})
+
+            with patch.object(pilot, "urlopen", side_effect=loopback_redir):
+                loop_res = client.json("https://api.example.test/loop")
+            self.assertEqual(loop_res["status"], "error")
+            self.assertEqual(loop_res["failure_kind"], "unsafe_redirect")
+
+            # Redirect loop exceeding max_redirects=2 fails with redirect_limit_exceeded.
+            hop_count = 0
+
+            def too_many_redir(req, timeout=30):
+                nonlocal hop_count
+                hop_count += 1
+                return self._stream_response(302, headers={"Location": f"https://api.example.test/hop/{hop_count}"})
+
+            with patch.object(pilot, "urlopen", side_effect=too_many_redir):
+                limit_res = client.json("https://api.example.test/hop/0")
+            self.assertEqual(limit_res["status"], "error")
+            self.assertEqual(limit_res["failure_kind"], "redirect_limit_exceeded")
+
+    def test_retries_respect_retry_after_stop_on_auth_and_classify_timeout_and_bad_json(self):
+        sleeps = []
+        with tempfile.TemporaryDirectory() as tmp:
+            # 429 respects Retry-After then succeeds on attempt 2.
+            seq_429 = [0]
+
+            def handle_429(req, timeout=30):
+                seq_429[0] += 1
+                if seq_429[0] == 1:
+                    raise pilot.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "3"}, io.BytesIO(b"slow down"))
+                return self._stream_response(200, b'{"recovered": true}')
+
+            client = pilot.HTTP(tmp, max_retries=3)
+            with patch.object(pilot, "urlopen", side_effect=handle_429), patch.object(pilot.time, "sleep", side_effect=sleeps.append):
+                res_429 = client.json("https://api.example.test/429")
+            self.assertEqual(res_429["status"], "ok")
+            self.assertEqual(sleeps, [3.0])
+            self.assertEqual(res_429["evidence"]["attempts"], 2)
+
+            # 401/403 is never retried.
+            auth_calls = []
+
+            def handle_403(req, timeout=30):
+                auth_calls.append(req.full_url)
+                raise pilot.HTTPError(req.full_url, 403, "Forbidden", {}, io.BytesIO(b"denied"))
+
+            with patch.object(pilot, "urlopen", side_effect=handle_403):
+                res_403 = client.json("https://api.example.test/auth")
+            self.assertEqual(len(auth_calls), 1)
+            self.assertEqual(res_403["failure_kind"], "auth_error")
+
+            # Timeout retries bounded times and ends as failure_kind="timeout".
+            timeout_calls = []
+
+            def handle_timeout(req, timeout=30):
+                timeout_calls.append(req.full_url)
+                raise TimeoutError("timed out")
+
+            with patch.object(pilot, "urlopen", side_effect=handle_timeout), patch.object(pilot.time, "sleep"):
+                res_to = client.json("https://api.example.test/timeout")
+            self.assertEqual(len(timeout_calls), 3)
+            self.assertEqual(res_to["status"], "error")
+            self.assertEqual(res_to["failure_kind"], "timeout")
+
+            # Oversized streaming response enforces max_download incrementally.
+            small_limit_client = pilot.HTTP(tmp, max_download=1024, max_retries=1)
+            with patch.object(pilot, "urlopen", return_value=self._stream_response(200, b"x" * 2048)):
+                res_big = small_limit_client.json("https://api.example.test/big")
+            self.assertEqual(res_big["status"], "error")
+            self.assertEqual(res_big["failure_kind"], "oversized_response")
+
+            # Malformed JSON classified explicitly.
+            with patch.object(pilot, "urlopen", return_value=self._stream_response(200, b"{bad")):
+                res_bad_json = client.json("https://api.example.test/badjson")
+            self.assertEqual(res_bad_json["status"], "invalid")
+            self.assertEqual(res_bad_json["failure_kind"], "malformed_json")
+
+    def test_ssrf_blocks_initial_and_redirect_private_loopback_link_local_dns_and_unapproved_hosts(self):
+        forbidden_urls = (
+            "https://127.0.0.1/a",
+            "https://127.0.0.2/a",
+            "https://10.0.0.1/a",
+            "https://172.16.0.1/a",
+            "https://192.168.1.1/a",
+            "https://169.254.169.254/latest/meta-data",
+            "https://[::1]/a",
+            "https://[::ffff:127.0.0.1]/a",
+            "https://localhost/a",
+            "https://localhost./a",
+            "https://foo.localhost/a",
+            "https://internal/a",
+            "http://api.deps.dev/v3",
+            "file:///etc/passwd",
+            "https://user:pass@api.deps.dev/v3",
+            "https://api.deps.dev:8443/v3",
+            "https://api.deps.dev/v3#frag",
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            client = pilot.HTTP(tmp, max_retries=1)
+            for bad_url in forbidden_urls:
+                with patch.object(pilot, "urlopen", side_effect=AssertionError(f"must block before connect: {bad_url}")):
+                    res = client.json(bad_url)
+                self.assertEqual(res["status"], "error", bad_url)
+                self.assertEqual(res["failure_kind"], "unsafe_url", bad_url)
+
+                # Same destination via redirect from an allowed host must also fail cleanly.
+                def redir_handler(req, timeout=30, target=bad_url):
+                    return self._stream_response(302, headers={"Location": target})
+
+                with patch.object(pilot, "urlopen", side_effect=redir_handler):
+                    rres = client.json("https://api.example.test/start")
+                self.assertEqual(rres["status"], "error", bad_url)
+                self.assertEqual(rres["failure_kind"], "unsafe_redirect", bad_url)
+
+            # DNS resolution to private IP rejected before connecting.
+            fake_addr = [(pilot.socket.AF_INET, pilot.socket.SOCK_STREAM, 6, "", ("169.254.169.254", 443))]
+            with patch.object(pilot.socket, "getaddrinfo", return_value=fake_addr), \
+                 patch.object(pilot, "getproxies", return_value={}), \
+                 patch.object(pilot, "urlopen", side_effect=AssertionError("must not connect to resolved metadata IP")):
+                dns_res = client.json("https://rebind.example.test/path")
+            self.assertEqual(dns_res["status"], "error")
+            self.assertEqual(dns_res["failure_kind"], "unsafe_url")
+
+            # Strict host allowlist rejects unapproved public hostnames on initial & redirected requests.
+            allow_client = pilot.HTTP(tmp, allowed_hosts=pilot._COLLECTION_ALLOWED_HOSTS, max_retries=1)
+            with patch.object(pilot, "urlopen", side_effect=AssertionError("must block unapproved public host")):
+                unapproved = allow_client.json("https://evil.example.org/data")
+            self.assertEqual(unapproved["failure_kind"], "unsafe_url")
+
+            def evil_redir(req, timeout=30):
+                return self._stream_response(302, headers={"Location": "https://evil.example.org/payload"})
+
+            with patch.object(pilot, "urlopen", side_effect=evil_redir):
+                evil_r = allow_client.json("https://api.deps.dev/v3/test")
+            self.assertEqual(evil_r["failure_kind"], "unsafe_redirect")
+
+    def test_corrupted_cache_metadata_recovers_with_fresh_fetch_and_records_diagnostics(self):
+        url = "https://api.example.test/cache-recover"
+        headers = {"User-Agent": f"bear-inherited-risk-pilot/{pilot.VERSION}", "Accept": "application/json"}
+        with tempfile.TemporaryDirectory() as tmp:
+            client = pilot.HTTP(tmp, max_retries=1)
+            key = client._cache_key("GET", url, None, headers)
+            meta_path = Path(tmp) / (key + ".json")
+            data_path = Path(tmp) / (key + ".body")
+            valid_sha = pilot.digest(b"{}")
+
+            bad_metas = [
+                "{corrupted-json",
+                {"url": url},  # missing sha256
+                {"url": url, "sha256": valid_sha, "http_status": 200, "response_file": data_path.name},  # missing error
+                {"url": url, "sha256": valid_sha, "error": None, "response_file": data_path.name},  # missing http_status
+                {"url": url, "sha256": "deadbeef", "error": None, "http_status": 200, "response_file": data_path.name},  # invalid sha256
+                {"url": url, "sha256": valid_sha, "error": 123, "http_status": "200", "response_file": data_path.name},  # wrong types
+                {"url": "https://api.example.test/other", "sha256": valid_sha, "error": None, "http_status": 200, "response_file": data_path.name},  # URL mismatch
+            ]
+            for idx, bad_meta in enumerate(bad_metas):
+                if isinstance(bad_meta, str):
+                    meta_path.write_text(bad_meta, encoding="utf-8")
+                else:
+                    pilot.write_json(meta_path, bad_meta)
+                data_path.write_bytes(b"{}")
+                with patch.object(pilot, "urlopen", return_value=self._stream_response(200, json.dumps({"fresh": idx}).encode("utf-8"))):
+                    res = client.json(url)
+                self.assertEqual(res["status"], "ok")
+                self.assertEqual(res["data"], {"fresh": idx})
+                self.assertTrue(any(ev.get("failure_kind") == "cache_validation_error" for ev in client.cache_events))
+                client.cache_events.clear()
+
+
+
+class SourceMappingAmbiguity(unittest.TestCase):
+    def test_distinguishes_verified_inferred_ambiguous_conflicting_invalid_and_missing(self):
+        verified_meta = {
+            "status": "ok",
+            "data": {"relatedProjects": [{"relationType": "SOURCE_REPO", "relationProvenance": "PYPI_PUBLISH_ATTESTATION", "projectKey": {"id": "https://github.com/psf/requests.git"}}]},
+        }
+        v_map = pilot.repository_mapping(verified_meta)
+        self.assertEqual(v_map["status"], "verified")
+        self.assertEqual(v_map["confidence"], "verified")
+        self.assertEqual(v_map["repository"], "github.com/psf/requests")
+
+        inferred_meta = {
+            "status": "ok",
+            "data": {"relatedProjects": [{"relationType": "SOURCE_REPO", "relationProvenance": "UNVERIFIED_METADATA", "projectKey": {"id": "github.com/Org/Lib"}}]},
+        }
+        i_map = pilot.repository_mapping(inferred_meta)
+        self.assertEqual(i_map["status"], "inferred")
+        self.assertEqual(i_map["confidence"], "inferred")
+        self.assertEqual(i_map["repository"], "github.com/org/lib")
+        self.assertEqual(pilot.usable_mapping_repository(i_map, allow_inferred=False), (None, "unverified_inferred_mapping"))
+
+        fork_meta = {
+            "status": "ok",
+            "data": {"relatedProjects": [
+                {"relationType": "SOURCE_REPO", "relationProvenance": "UNVERIFIED_METADATA", "projectKey": {"id": "github.com/upstream/lib"}},
+                {"relationType": "SOURCE_REPO", "relationProvenance": "UNVERIFIED_METADATA", "projectKey": {"id": "github.com/fork/lib"}},
+            ]},
+        }
+        f_map = pilot.repository_mapping(fork_meta)
+        self.assertEqual(f_map["status"], "ambiguous")
+        self.assertEqual(f_map["confidence"], "ambiguous")
+        self.assertIsNone(f_map["repository"])
+        self.assertEqual(len(f_map["candidates"]), 2)
+
+        conflicting_meta = {
+            "status": "ok",
+            "data": {"relatedProjects": [
+                {"relationType": "SOURCE_REPO", "relationProvenance": "SLSA_ATTESTATION", "projectKey": {"id": "github.com/org/a"}},
+                {"relationType": "SOURCE_REPO", "relationProvenance": "UNVERIFIED_METADATA", "projectKey": {"id": "github.com/org/b"}},
+            ]},
+        }
+        c_map = pilot.repository_mapping(conflicting_meta)
+        self.assertEqual(c_map["status"], "ambiguous")
+        self.assertEqual(c_map["confidence"], "conflicting")
+        self.assertIsNone(c_map["repository"])
+
+        invalid_meta = {
+            "status": "ok",
+            "data": {"relatedProjects": [{"relationType": "SOURCE_REPO", "projectKey": {"id": "https://gitlab.com/org/repo"}}]},
+        }
+        inv_map = pilot.repository_mapping(invalid_meta)
+        self.assertEqual(inv_map["status"], "invalid")
+        self.assertEqual(inv_map["confidence"], "invalid")
+        self.assertIsNone(inv_map["repository"])
+
+        missing_meta = {"status": "ok", "data": {"relatedProjects": []}}
+        m_map = pilot.repository_mapping(missing_meta)
+        self.assertEqual(m_map["status"], "missing")
+        self.assertEqual(m_map["confidence"], "missing")
+        self.assertIsNone(m_map["repository"])
+
+    def test_analyze_blocks_ambiguous_or_contradictory_mappings_and_preserves_monorepo(self):
+        root_k = key("app", "1.0", "NPM")
+        mono1 = key("mono-a", "1.0", "NPM")
+        mono2 = key("mono-b", "1.0", "NPM")
+        ambig = key("forked", "1.0", "NPM")
+        nodes = [
+            {"versionKey": root_k, "relation": "SELF"},
+            {"versionKey": mono1, "relation": "DIRECT"},
+            {"versionKey": mono2, "relation": "DIRECT"},
+            {"versionKey": ambig, "relation": "DIRECT"},
+        ]
+        graph = pilot.normalize_graph({"nodes": nodes, "edges": [{"fromNode": 0, "toNode": i} for i in range(1, 4)]}, root_k)
+        ds = {
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [graph],
+            "packages": {
+                pilot.purl(root_k): {"key": root_k, "mapping": {"repository": "github.com/org/app", "status": "verified", "confidence": "verified", "candidates": []}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                pilot.purl(mono1): {"key": mono1, "mapping": {"repository": "github.com/org/monorepo", "status": "verified", "confidence": "verified", "candidates": []}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                pilot.purl(mono2): {"key": mono2, "mapping": {"repository": "github.com/org/monorepo", "status": "verified", "confidence": "verified", "candidates": []}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                # Ambiguous / contradictory imported mapping must NOT inherit Scorecards even if repository is populated!
+                pilot.purl(ambig): {
+                    "key": ambig,
+                    "mapping": {
+                        "repository": "github.com/other/weak-fork",
+                        "status": "mapped",
+                        "candidates": [{"repository": "github.com/other/weak-fork"}, {"repository": "github.com/upstream/good"}],
+                    },
+                    "osv": {"status": "ok", "ids": []},
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                },
+            },
+            "scorecards": {
+                "github.com/org/app": {"status": "ok", "data": {"score": 9.0, "checks": []}},
+                "github.com/org/monorepo": {"status": "ok", "data": {"score": 8.0, "checks": []}},
+                "github.com/other/weak-fork": {"status": "ok", "data": {"score": 1.0, "checks": []}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            analysis = pilot.analyze_dataset(ds, tmp, 7, 5)
+        proj = analysis["projects"][0]
+        self.assertEqual(proj["low_scoring_dependencies"], 0)
+        self.assertEqual(proj["unknown_scores"], 1)
+        shared_repos = analysis["source_mappings"]["many_to_one_shared_repositories"]
+        self.assertEqual(shared_repos, [{"repository": "github.com/org/monorepo", "package_count": 2, "packages": [pilot.purl(mono1), pilot.purl(mono2)]}])
+
+    def test_legacy_mapped_and_unverified_candidates_fail_allow_inferred_false_and_collect_skips_scorecard(self):
+        repo = "github.com/org/lib"
+        for bad_mapping, expected_reason in (
+            ({"repository": repo, "status": "mapped", "candidates": [{"repository": repo, "provenance": "UNVERIFIED_METADATA"}]}, "unverified_mapping_provenance"),
+            ({"repository": repo, "status": "mapped", "candidates": [{"repository": repo, "provenance": "UNKNOWN"}]}, "unverified_mapping_provenance"),
+            ({"repository": repo, "status": "mapped", "candidates": [{"repository": repo}]}, "unverified_mapping_provenance"),
+            ({"repository": repo, "status": "mapped", "candidates": []}, "missing_verified_mapping_candidates"),
+            ({"repository": repo, "status": "verified", "confidence": "verified", "candidates": [{"repository": repo, "provenance": "PYPI_PUBLISH_ATTESTATION"}, {"repository": "github.com/other/fork", "provenance": "SLSA_ATTESTATION"}]}, "conflicting_mapping_candidates"),
+        ):
+            self.assertEqual(pilot.usable_mapping_repository(bad_mapping, allow_inferred=False), (None, expected_reason))
+
+        verified_legacy = {"repository": repo, "status": "mapped", "candidates": [{"repository": repo, "provenance": "SLSA_ATTESTATION"}]}
+        self.assertEqual(pilot.usable_mapping_repository(verified_legacy, allow_inferred=False), (repo, None))
+
+        # Fresh collect() excludes UNVERIFIED_METADATA npm inferred mappings from Scorecard lookup while retaining candidate evidence.
+        npm_k = key("inferred-pkg", "1.0.0", "NPM")
+        ver_k = key("verified-pkg", "1.0.0", "PYPI")
+        ev = {"url": "", "http_status": 200, "error": None, "collected_at": "2026-12-14T00:00:00Z", "sha256": "a" * 64}
+        ver_repo = "github.com/org/verified"
+        inf_repo = "github.com/org/inferred"
+        responses = {
+            pilot.dependency_url(npm_k) + ":dependencies": {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"nodes": [{"versionKey": npm_k, "relation": "SELF"}, {"versionKey": ver_k, "relation": "DIRECT"}], "edges": [{"fromNode": 0, "toNode": 1}]},
+            },
+            pilot.dependency_url(npm_k): {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"relatedProjects": [{"projectKey": {"id": inf_repo}, "relationType": "SOURCE_REPO", "relationProvenance": "UNVERIFIED_METADATA"}]},
+            },
+            pilot.dependency_url(ver_k): {
+                "status": "ok",
+                "evidence": ev,
+                "data": {"relatedProjects": [{"projectKey": {"id": ver_repo}, "relationType": "SOURCE_REPO", "relationProvenance": "PYPI_PUBLISH_ATTESTATION"}]},
+            },
+            pilot.scorecard_url(ver_repo): {"status": "ok", "evidence": ev, "data": {"score": 8.0, "date": "2026-12-01", "repo": {"name": ver_repo}, "checks": []}},
+            pilot.project_url(ver_repo): {"status": "ok", "evidence": ev, "data": {"scorecard": {"repository": {"name": ver_repo}}}},
+            "https://api.osv.dev/v1/querybatch": {"status": "ok", "evidence": ev, "data": {"results": [{}, {}]}},
+        }
+        mock_http = MockHTTP(responses)
+        with tempfile.TemporaryDirectory() as tmp:
+            tpath = Path(tmp)
+            pilot.write_json(tpath / "sample.json", {"projects": [npm_k]})
+            out_dir = tpath / "run"
+
+            def fake_run(cmd, **kwargs):
+                if "version" in cmd:
+                    return type("Proc", (), {"stdout": json.dumps({"version": "1.57.2"})})()
+                pilot.write_json(out_dir / "syft.json", {"artifacts": []})
+                pilot.write_json(out_dir / "syft.cdx.json", {"components": []})
+                return type("Proc", (), {"stdout": ""})()
+
+            args = type("Args", (), {"sample": str(tpath / "sample.json"), "output": str(out_dir), "syft": "syft"})()
+            with patch.object(pilot, "HTTP", return_value=mock_http), \
+                 patch.object(pilot, "artifact_metadata", return_value={"status": "unavailable", "reason": "skip"}), \
+                 patch.object(pilot.subprocess, "run", side_effect=fake_run):
+                pilot.collect(args)
+            ds = pilot.read_json(out_dir / "dataset.json")
+        self.assertNotIn(pilot.scorecard_url(inf_repo), mock_http.calls)
+        self.assertIn(pilot.scorecard_url(ver_repo), mock_http.calls)
+        self.assertEqual(list(ds["scorecards"].keys()), [ver_repo])
+        self.assertEqual(ds["packages"][pilot.purl(npm_k)]["mapping"]["status"], "inferred")
+        self.assertEqual(ds["packages"][pilot.purl(npm_k)]["mapping"]["candidates"][0]["repository"], inf_repo)
+
+    def test_inferred_mapping_with_prepopulated_scorecard_never_attributes_verified_scorecard(self):
+        root_k = key("inferred-root", "1.0.0", "NPM")
+        dep_inf = key("inferred-dep", "1.0.0", "PYPI")
+        dep_contra = key("contradictory-dep", "1.0.0", "PYPI")
+        root_purl = pilot.purl(root_k)
+        dep_inf_purl = pilot.purl(dep_inf)
+        dep_contra_purl = pilot.purl(dep_contra)
+        graph = {
+            "root": root_purl,
+            "status": "ok",
+            "nodes": [
+                {"purl": root_purl, "depth": 0},
+                {"purl": dep_inf_purl, "depth": 1},
+                {"purl": dep_contra_purl, "depth": 1},
+            ],
+            "edges": [
+                {"from": root_purl, "to": dep_inf_purl},
+                {"from": root_purl, "to": dep_contra_purl},
+            ],
+        }
+        ds = {
+            "collected_at": "2026-12-14T00:00:00Z",
+            "projects": [graph],
+            "packages": {
+                root_purl: {
+                    "key": root_k,
+                    "mapping": {"repository": "github.com/org/inf-root", "status": "inferred", "confidence": "inferred", "candidates": [{"repository": "github.com/org/inf-root", "provenance": "UNVERIFIED_METADATA"}]},
+                    "osv": {"status": "ok", "ids": []},
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                },
+                dep_inf_purl: {
+                    "key": dep_inf,
+                    "mapping": {"repository": "github.com/org/inf-dep", "status": "inferred", "confidence": "inferred", "candidates": [{"repository": "github.com/org/inf-dep", "provenance": "UNVERIFIED_METADATA"}]},
+                    "osv": {"status": "ok", "ids": []},
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                },
+                dep_contra_purl: {
+                    "key": dep_contra,
+                    "mapping": {"repository": "github.com/org/contra-dep", "status": "verified", "confidence": "verified", "candidates": [{"repository": "github.com/org/contra-dep", "provenance": "UNVERIFIED_METADATA"}]},
+                    "osv": {"status": "ok", "ids": []},
+                    "artifact": {"status": "ok"},
+                    "syft_observed": True,
+                },
+            },
+            "scorecards": {
+                "github.com/org/inf-root": {"status": "ok", "data": {"score": 9.0, "checks": [{"name": "Maintained", "score": 10}]}},
+                "github.com/org/inf-dep": {"status": "ok", "data": {"score": 1.0, "checks": [{"name": "Maintained", "score": 0}]}},
+                "github.com/org/contra-dep": {"status": "ok", "data": {"score": 2.0, "checks": [{"name": "Maintained", "score": 0}]}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pilot.analyze_dataset(ds, tmp, 7, 5)
+            report_text = (Path(tmp) / "report.txt").read_text(encoding="utf-8")
+        proj = out["projects"][0]
+        self.assertIsNone(proj["repository_score"])
+        self.assertEqual(proj["dependencies"], 2)
+        self.assertEqual(proj["low_scoring_dependencies"], 0)
+        self.assertEqual(proj["unknown_scores"], 2)
+        self.assertEqual(out["checks_by_root_ecosystem"], {})
+        self.assertEqual(out["shared_observed_signals"], [])
+        self.assertTrue(all(s["eligible_roots"] == 0 for s in out["threshold_sensitivity"]))
+        sc_cov = out["methodology_audit"]["denominators"]["scorecard_coverage"]
+        self.assertEqual(sc_cov["denominator"], 0)
+        self.assertEqual(sc_cov["verified_only"]["denominator"], 0)
+        self.assertEqual(sc_cov["exploratory_inferred_excluded"]["repositories"], 2)
+        self.assertEqual(sc_cov["exploratory_inferred_excluded"]["with_prepopulated_scorecard"], 2)
+        self.assertEqual(out["source_mappings"]["verification_tier_counts"], {"inferred": 3})
+        self.assertEqual(out["source_mappings"]["many_to_one_shared_repositories"], [])
+        self.assertEqual(len(out["source_mappings"]["exploratory_inferred_repositories"]), 3)
+        self.assertIn("exploratory observations", report_text)
+
+    def test_legacy_mapped_without_provenance_preserves_observations_and_flags_non_verified_status(self):
+        root_k = key("legacy-root", "1.0", "PYPI")
+        dep_k = key("legacy-dep", "1.0", "PYPI")
+        root_purl = pilot.purl(root_k)
+        dep_purl = pilot.purl(dep_k)
+        graph = {
+            "root": root_purl,
+            "status": "ok",
+            "nodes": [{"purl": root_purl, "depth": 0}, {"purl": dep_purl, "depth": 1}],
+            "edges": [{"from": root_purl, "to": dep_purl}],
+        }
+        ds = {
+            "collected_at": "2026-12-05T00:00:00Z",
+            "projects": [graph],
+            "packages": {
+                root_purl: {"key": root_k, "mapping": {"repository": "github.com/leg/root", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                dep_purl: {"key": dep_k, "mapping": {"repository": "github.com/leg/dep", "status": "mapped"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            },
+            "scorecards": {
+                "github.com/leg/root": {"status": "ok", "data": {"score": 8.0, "checks": [{"name": "Maintained", "score": 10}]}},
+                "github.com/leg/dep": {"status": "ok", "data": {"score": 3.0, "checks": [{"name": "Maintained", "score": 0}]}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pilot.analyze_dataset(ds, tmp, 7, 5)
+            report_text = (Path(tmp) / "report.txt").read_text(encoding="utf-8")
+        proj = out["projects"][0]
+        self.assertEqual(proj["repository_score"], 8.0)
+        self.assertEqual(proj["dependencies"], 1)
+        self.assertEqual(proj["low_scoring_dependencies"], 1)
+        self.assertEqual(out["source_mappings"]["verification_tier_counts"], {"legacy_no_provenance": 2})
+        sc_cov = out["methodology_audit"]["denominators"]["scorecard_coverage"]
+        self.assertEqual(sc_cov["denominator"], 1)
+        self.assertEqual(sc_cov["verified_only"]["denominator"], 0)
+        self.assertEqual(sc_cov["legacy_unverified_only"]["denominator"], 1)
+        self.assertEqual(sc_cov["legacy_unverified_only"]["with_valid_scorecard"], 1)
+        self.assertIn("Legacy 'mapped' repository records", report_text)
+
+    def test_verified_mapping_with_valid_scorecard_attributes_verified_evidence(self):
+        root_k = key("ver-root", "1.0", "PYPI")
+        dep_k = key("ver-dep", "1.0", "PYPI")
+        root_purl = pilot.purl(root_k)
+        dep_purl = pilot.purl(dep_k)
+        graph = {
+            "root": root_purl,
+            "status": "ok",
+            "nodes": [{"purl": root_purl, "depth": 0}, {"purl": dep_purl, "depth": 1}],
+            "edges": [{"from": root_purl, "to": dep_purl}],
+        }
+        ds = {
+            "collected_at": "2026-12-14T00:00:00Z",
+            "projects": [graph],
+            "packages": {
+                root_purl: {"key": root_k, "mapping": {"repository": "github.com/ver/root", "status": "verified", "confidence": "verified", "candidates": [{"repository": "github.com/ver/root", "provenance": "PYPI_PUBLISH_ATTESTATION"}]}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                dep_purl: {"key": dep_k, "mapping": {"repository": "github.com/ver/dep", "status": "verified", "confidence": "verified", "candidates": [{"repository": "github.com/ver/dep", "provenance": "SLSA_ATTESTATION"}]}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            },
+            "scorecards": {
+                "github.com/ver/root": {"status": "ok", "data": {"score": 9.0, "checks": [{"name": "Maintained", "score": 10}]}},
+                "github.com/ver/dep": {"status": "ok", "data": {"score": 3.5, "checks": [{"name": "Maintained", "score": 0}]}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pilot.analyze_dataset(ds, tmp, 7, 5)
+        proj = out["projects"][0]
+        self.assertEqual(proj["repository_score"], 9.0)
+        self.assertEqual(proj["low_scoring_dependencies"], 1)
+        self.assertEqual(proj["unknown_scores"], 0)
+        sc_cov = out["methodology_audit"]["denominators"]["scorecard_coverage"]
+        self.assertEqual(sc_cov["verified_only"]["denominator"], 1)
+        self.assertEqual(sc_cov["verified_only"]["with_valid_scorecard"], 1)
+        self.assertEqual(sc_cov["including_root_depth_0"]["verified_denominator"], 2)
+        self.assertEqual(sc_cov["including_root_depth_0"]["verified_with_valid_scorecard"], 2)
+        self.assertEqual(out["source_mappings"]["verification_tier_counts"], {"verified": 2})
+
+    def test_mixed_verified_and_inferred_dependencies_preserve_observations_and_isolate_attribution(self):
+        root_a = key("mix-root-a", "1.0", "PYPI")
+        root_b = key("mix-root-b", "1.0", "PYPI")
+        dep_ver = key("mix-ver", "1.0", "PYPI")
+        dep_inf = key("mix-inf", "1.0", "PYPI")
+        p_ra, p_rb = pilot.purl(root_a), pilot.purl(root_b)
+        p_ver, p_inf = pilot.purl(dep_ver), pilot.purl(dep_inf)
+        g_a = {
+            "root": p_ra,
+            "status": "ok",
+            "nodes": [{"purl": p_ra, "depth": 0}, {"purl": p_ver, "depth": 1}, {"purl": p_inf, "depth": 1}],
+            "edges": [{"from": p_ra, "to": p_ver}, {"from": p_ra, "to": p_inf}],
+        }
+        g_b = {
+            "root": p_rb,
+            "status": "ok",
+            "nodes": [{"purl": p_rb, "depth": 0}, {"purl": p_inf, "depth": 1}],
+            "edges": [{"from": p_rb, "to": p_inf}],
+        }
+        ds = {
+            "collected_at": "2026-12-14T00:00:00Z",
+            "projects": [g_a, g_b],
+            "packages": {
+                p_ra: {"key": root_a, "mapping": {"repository": "github.com/mix/ra", "status": "verified", "confidence": "verified", "candidates": [{"repository": "github.com/mix/ra", "provenance": "PYPI_PUBLISH_ATTESTATION"}]}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                p_rb: {"key": root_b, "mapping": {"repository": "github.com/mix/rb", "status": "verified", "confidence": "verified", "candidates": [{"repository": "github.com/mix/rb", "provenance": "PYPI_PUBLISH_ATTESTATION"}]}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                p_ver: {"key": dep_ver, "mapping": {"repository": "github.com/mix/ver", "status": "verified", "confidence": "verified", "candidates": [{"repository": "github.com/mix/ver", "provenance": "SLSA_ATTESTATION"}]}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                p_inf: {"key": dep_inf, "mapping": {"repository": "github.com/mix/inf", "status": "inferred", "confidence": "inferred", "candidates": [{"repository": "github.com/mix/inf", "provenance": "UNVERIFIED_METADATA"}]}, "osv": {"status": "ok", "ids": ["GHSA-inf-1"]}, "artifact": {"status": "ok"}, "syft_observed": True},
+            },
+            "scorecards": {
+                "github.com/mix/ra": {"status": "ok", "data": {"score": 9.0, "checks": [{"name": "Maintained", "score": 10}]}},
+                "github.com/mix/rb": {"status": "ok", "data": {"score": 9.0, "checks": [{"name": "Maintained", "score": 10}]}},
+                "github.com/mix/ver": {"status": "ok", "data": {"score": 2.0, "checks": [{"name": "Maintained", "score": 0}]}},
+                "github.com/mix/inf": {"status": "ok", "data": {"score": 1.0, "checks": [{"name": "Maintained", "score": 0}]}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pilot.analyze_dataset(ds, tmp, 7, 5)
+        by_root = {r["root"]: r for r in out["projects"]}
+        # Root A observes both verified + inferred deps; only verified contributes low score, inferred keeps OSV match & unknown score.
+        self.assertEqual(by_root[p_ra]["dependencies"], 2)
+        self.assertEqual(by_root[p_ra]["low_scoring_dependencies"], 1)
+        self.assertEqual(by_root[p_ra]["unknown_scores"], 1)
+        self.assertEqual(by_root[p_ra]["osv_matched_dependencies"], 1)
+        # Root B only observes inferred dep: OSV preserved, Scorecard remains unknown (not low_scoring).
+        self.assertEqual(by_root[p_rb]["dependencies"], 1)
+        self.assertEqual(by_root[p_rb]["low_scoring_dependencies"], 0)
+        self.assertEqual(by_root[p_rb]["unknown_scores"], 1)
+        self.assertEqual(by_root[p_rb]["osv_matched_dependencies"], 1)
+        # checks_by_root_ecosystem has 3 verified repos (ra, rb, ver) — never inf (so 1 zero score from ver, not 2).
+        self.assertEqual(out["checks_by_root_ecosystem"]["PYPI"]["Maintained"], {"assessed_repositories": 3, "zero_scores": 1, "below_ten": 1})
+        # Shared signal retains OSV evidence for dep_inf without inheriting inferred Scorecard score!
+        self.assertEqual(out["shared_observed_signals"], [{"osv_ids": ["GHSA-inf-1"], "purl": p_inf, "roots": sorted([p_ra, p_rb]), "score": None}])
+        sc_cov = out["methodology_audit"]["denominators"]["scorecard_coverage"]
+        self.assertEqual(sc_cov["verified_only"]["denominator"], 1)
+        self.assertEqual(sc_cov["exploratory_inferred_excluded"]["repositories"], 1)
+        self.assertEqual(sc_cov["exploratory_inferred_excluded"]["with_prepopulated_scorecard"], 1)
+
+
+class SyftPurlNormalization(unittest.TestCase):
+    def test_ecosystem_rules_qualifiers_subpaths_and_error_states(self):
+        # npm scoped + mixed-case + percent-encoding
+        npm_info = pilot.normalize_purl("pkg:npm/@Scope/Pkg-Name@1.0%2Bbuild")
+        self.assertEqual(npm_info["normalization_status"], "normalized")
+        self.assertEqual(npm_info["original_purl"], "pkg:npm/@Scope/Pkg-Name@1.0%2Bbuild")
+        self.assertEqual(npm_info["normalized_purl"], "pkg:npm/%40scope/pkg-name@1.0%2Bbuild")
+
+        # PyPI canonicalizes name without collapsing distinct versions or losing original
+        pypi_a = pilot.normalize_purl("pkg:pypi/Typing_Extensions@4.12.0?vcs_url=https://example.com")
+        pypi_b = pilot.normalize_purl("pkg:pypi/typing.extensions@4.12")
+        self.assertEqual(pypi_a["normalized_purl"], "pkg:pypi/typing-extensions@4.12.0")
+        self.assertEqual(pypi_b["normalized_purl"], "pkg:pypi/typing-extensions@4.12")
+        self.assertNotEqual(pypi_a["normalized_purl"], pypi_b["normalized_purl"])
+
+        # Cargo/Maven/Go keep case-sensitive names and namespaces intact
+        self.assertEqual(pilot.normalize_purl("pkg:cargo/Serde@1.0.0")["normalized_purl"], "pkg:cargo/Serde@1.0.0")
+        self.assertNotEqual(
+            pilot.normalize_purl("pkg:cargo/Serde@1.0.0")["normalized_purl"],
+            pilot.normalize_purl("pkg:cargo/serde@1.0.0")["normalized_purl"],
+        )
+        self.assertEqual(pilot.normalize_purl("pkg:maven/org.Example/Core@2.0")["normalized_purl"], "pkg:maven/org.Example/Core@2.0")
+
+        # Identity qualifiers & subpaths stay distinct
+        amd64 = pilot.normalize_purl("pkg:pypi/numpy@2.0.0?arch=x86_64")
+        arm64 = pilot.normalize_purl("pkg:pypi/numpy@2.0.0?arch=aarch64")
+        sub = pilot.normalize_purl("pkg:golang/github.com/org/repo@v1.0.0#cmd/tool")
+        self.assertNotEqual(amd64["normalized_purl"], arm64["normalized_purl"])
+        self.assertEqual(sub["normalized_purl"], "pkg:golang/github.com/org/repo@v1.0.0#cmd/tool")
+
+        # Malformed & unsupported pURLs
+        for bad in (None, "", "not-a-purl", "pkg:", "pkg:npm/", "pkg:pypi//foo@1", "pkg:npm/foo@1?badpair", "pkg:npm/foo@"):
+            res = pilot.normalize_purl(bad)
+            self.assertEqual(res["normalization_status"], "invalid_purl", repr(bad))
+            self.assertIsNone(res["normalized_purl"])
+
+        unsup = pilot.normalize_purl("pkg:unknown-eco/pkg@1.0")
+        self.assertEqual(unsup["normalization_status"], "unsupported_type")
+        self.assertIsNone(unsup["normalized_purl"])
+
+    def test_match_syft_purl_distinguishes_exact_canonical_ambiguous_invalid_and_missing(self):
+        comps = [
+            {"purl": "pkg:npm/JSONStream@1.3.5", "hashes": [{"alg": "SHA-256", "content": "a"}]},
+            {"purl": "pkg:pypi/Typing_Extensions@4.12.2", "hashes": [{"alg": "SHA-256", "content": "b"}]},
+            {"purl": "pkg:npm/DupPkg@1.0.0", "hashes": [{"alg": "SHA-256", "content": "1"}]},
+            {"purl": "pkg:npm/DUPPKG@1.0.0", "hashes": [{"alg": "SHA-256", "content": "2"}]},
+        ]
+        m_npm = pilot.match_syft_purl("pkg:npm/jsonstream@1.3.5", comps)
+        self.assertEqual(m_npm["status"], "canonical_match")
+        self.assertEqual(m_npm["matched_syft_purl"], "pkg:npm/JSONStream@1.3.5")
+
+        m_pypi = pilot.match_syft_purl("pkg:pypi/typing-extensions@4.12.2", comps)
+        self.assertEqual(m_pypi["status"], "canonical_match")
+        self.assertEqual(m_pypi["matched_syft_purl"], "pkg:pypi/Typing_Extensions@4.12.2")
+
+        m_ambig = pilot.match_syft_purl("pkg:npm/duppkg@1.0.0", comps)
+        self.assertEqual(m_ambig["status"], "ambiguous_match")
+        self.assertIsNone(m_ambig["matched_component"])
+
+        self.assertEqual(pilot.match_syft_purl("pkg:npm/missing@1.0.0", comps)["status"], "no_match")
+        self.assertEqual(pilot.match_syft_purl("bad-purl", comps)["status"], "invalid_purl")
+        self.assertEqual(pilot.match_syft_purl("pkg:custom/foo@1.0", comps)["status"], "unsupported_type")
+
+
+class FixtureCurrency(unittest.TestCase):
+    def test_fixture_catalog_provenance_checked_in_files_and_schema_currency(self):
+        root = Path(__file__).resolve().parent
+        catalog_path = root / "fixture_catalog.json"
+        catalog = pilot.read_json(catalog_path)
+        self.assertEqual(catalog["schema_version"], 1)
+        valid_types = {"captured", "synthetic", "historical", "malformed", "partial"}
+        entries = catalog["fixtures"]
+        self.assertTrue(entries)
+        seen_ids = set()
+        for entry in entries:
+            fid = entry["fixture_id"]
+            self.assertNotIn(fid, seen_ids)
+            seen_ids.add(fid)
+            self.assertIn(entry["fixture_type"], valid_types)
+            self.assertTrue(entry["source"])
+            self.assertTrue(entry["schema_reference"])
+            self.assertTrue(entry["purpose"])
+            self.assertTrue(entry["referenced_by"])
+            file_part = entry["location"].split("#", 1)[0]
+            target = (root.parent.parent / file_part).resolve()
+            self.assertTrue(target.is_file(), f"Missing cataloged fixture file: {file_part}")
+            if entry["fixture_type"] == "captured":
+                self.assertIn("2026-12-05", entry.get("collected_at") or entry.get("verified_at") or "")
+                self.assertNotIn("synthetic", entry["source"].lower())
+
+        # Captured example dataset validates against current pilot dataset schema and GUAC/Syft versions.
+        example_ds = pilot.validate_dataset(pilot.read_json(root / "example" / "dataset.json"))
+        self.assertEqual(example_ds["collected_at"], "2026-12-05T05:05:25.447969Z")
+        self.assertEqual(example_ds["syft_version"]["version"], "1.57.2")
+        self.assertEqual(len(example_ds["projects"]), 3)
+
+        # Positive control stays strictly separated from study sample.
+        study = pilot.validate_sample(pilot.read_json(root / "sample.json"))
+        control = pilot.validate_sample(pilot.read_json(root / "validation-sample.json"))
+        self.assertEqual(len(study["projects"]), 3)
+        self.assertEqual(control["projects"], [{"system": "PYPI", "name": "requests", "version": "2.19.1"}])
+        self.assertNotIn(control["projects"][0], study["projects"])
+
+    def test_example_dataset_replays_offline_without_network(self):
+        root = Path(__file__).resolve().parent
+        example_ds = pilot.read_json(root / "example" / "dataset.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(pilot, "urlopen", side_effect=AssertionError("offline analysis attempted network access")):
+                result = pilot.analyze_dataset(example_ds, tmp, 7, 5)
+            checked_in = pilot.read_json(root / "example" / "analysis.json")
+        self.assertEqual(result["projects"], checked_in["projects"])
+        self.assertEqual(result["coverage"], checked_in["coverage"])
+        self.assertEqual(result["threshold_sensitivity"], checked_in["threshold_sensitivity"])
+        self.assertEqual(result["checks_by_root_ecosystem"], checked_in["checks_by_root_ecosystem"])
+        self.assertEqual(result["source_mappings"]["verification_tier_counts"], {"legacy_unverified": 66, "verified": 14})
+        sc_cov = result["methodology_audit"]["denominators"]["scorecard_coverage"]
+        self.assertGreater(sc_cov["verified_only"]["denominator"], 0)
+        self.assertGreater(sc_cov["legacy_unverified_only"]["denominator"], 0)
+        self.assertEqual(
+            sc_cov["verified_only"]["denominator"] + sc_cov["legacy_unverified_only"]["denominator"],
+            sc_cov["denominator"],
+        )
+
+    def test_readme_references_valid_files_subcommands_and_depsdev_timeline(self):
+        root = Path(__file__).resolve().parent
+        readme_text = (root / "README.md").read_text(encoding="utf-8")
+        for expected_snippet in (
+            "pilot.py collect",
+            "pilot.py analyze",
+            "pilot.py export",
+            "pilot.py verify-artifacts",
+            "fixture_catalog.json",
+            "artifact-integrity.json",
+            "methodology_audit",
+            "including_root_depth_0",
+            "example/analysis.json",
+            "source_mappings",
+            "December 14, 2026",
+            "May 20, 2027",
+        ):
+            self.assertIn(expected_snippet, readme_text)
+        # Keep the README documented test count synchronized with actual offline unittest methods.
+        expected_total = unittest.defaultTestLoader.discover(str(root)).countTestCases()
+        self.assertIn(f"**{expected_total} tests**", readme_text)
+        self.assertNotIn("paginated OSV entries are not automatically fetched across pages", readme_text)
+        self.assertTrue((root / "fixture_catalog.json").is_file())
+        self.assertTrue((root / "sample.json").is_file())
+        self.assertTrue((root / "validation-sample.json").is_file())
+        self.assertTrue((root / "example" / "dataset.json").is_file())
+
+
+
+class MethodologyAndDenominators(unittest.TestCase):
+    def test_separates_observations_unique_versions_packages_unknowns_and_exclusions(self):
+        r1 = key("root-one", "1.0", "PYPI")
+        r2 = key("root-two", "1.0", "PYPI")
+        dx1 = key("shared-dep", "1.0.0", "PYPI")
+        dx2 = key("shared-dep", "2.0.0", "PYPI")
+        deep = key("deep-dep", "1.0", "PYPI")
+        orphan = key("orphan-dep", "1.0", "PYPI")
+
+        # r1 has diamond path to dx1 (direct 1 and via dx2 at 2 -> shortest depth is 1) + dx2(depth 1) + deep(depth 2) + orphan(unreachable)
+        g1 = {
+            "root": pilot.purl(r1),
+            "status": "ok",
+            "nodes": [
+                {"purl": pilot.purl(r1), "key": r1, "depth": 0},
+                {"purl": pilot.purl(dx1), "key": dx1, "depth": 1},
+                {"purl": pilot.purl(dx2), "key": dx2, "depth": 1},
+                {"purl": pilot.purl(deep), "key": deep, "depth": 2},
+                {"purl": pilot.purl(orphan), "key": orphan, "depth": None},
+            ],
+            "edges": [
+                {"from": pilot.purl(r1), "to": pilot.purl(dx1)},
+                {"from": pilot.purl(r1), "to": pilot.purl(dx2)},
+                {"from": pilot.purl(dx2), "to": pilot.purl(dx1)},
+                {"from": pilot.purl(dx2), "to": pilot.purl(deep)},
+            ],
+        }
+        g2 = {
+            "root": pilot.purl(r2),
+            "status": "partial",
+            "errors": ["partial tree"],
+            "nodes": [
+                {"purl": pilot.purl(r2), "key": r2, "depth": 0},
+                {"purl": pilot.purl(dx1), "key": dx1, "depth": 1},
+            ],
+            "edges": [{"from": pilot.purl(r2), "to": pilot.purl(dx1)}],
+        }
+        g_bad = {"root": "pkg:pypi/broken@1.0", "status": "error", "nodes": [], "edges": []}
+
+        packages = {
+            pilot.purl(r1): {"key": r1, "mapping": {"repository": "github.com/org/r1", "status": "verified", "confidence": "verified"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(r2): {"key": r2, "mapping": {"repository": "github.com/org/r2", "status": "verified", "confidence": "verified"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            # dx1 shared across r1 and r2 with complete OSV match
+            pilot.purl(dx1): {"key": dx1, "mapping": {"repository": "github.com/org/dx", "status": "verified", "confidence": "verified"}, "osv": {"status": "ok", "ids": ["GHSA-shared"]}, "artifact": {"status": "ok"}, "syft_observed": True},
+            # dx2 distinct version of same package with incomplete OSV (still matched, kept out of complete denominator)
+            pilot.purl(dx2): {"key": dx2, "mapping": {"repository": "github.com/org/dx", "status": "verified", "confidence": "verified"}, "osv": {"status": "incomplete", "ids": ["GHSA-part"]}, "artifact": {"status": "ok"}, "syft_observed": True},
+            # deep dep has unknown OSV & beyond max_depth=1
+            pilot.purl(deep): {"key": deep, "mapping": {"repository": "github.com/org/deep", "status": "verified", "confidence": "verified"}, "osv": {"status": "unknown", "ids": None}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(orphan): {"key": orphan, "mapping": {"repository": "github.com/org/orphan", "status": "verified", "confidence": "verified"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+        }
+        scorecards = {
+            "github.com/org/r1": {"status": "ok", "data": {"score": 8.5, "checks": []}},
+            "github.com/org/dx": {"status": "ok", "data": {"score": 7.0, "checks": []}},
+        }
+        ds = {"collected_at": "2026-12-13T00:00:00Z", "projects": [g1, g2, g_bad], "packages": packages, "scorecards": scorecards}
+
+        with tempfile.TemporaryDirectory() as t_full, tempfile.TemporaryDirectory() as t_d1:
+            full = pilot.analyze_dataset(ds, t_full, 7, 5)
+            d1 = pilot.analyze_dataset(ds, t_d1, 7, 5, max_depth=1)
+
+        m_full = full["methodology_audit"]
+        self.assertFalse(m_full["rules"]["composite_security_score"])
+        self.assertFalse(m_full["rules"]["unknown_treated_as_clean"])
+        # Observations = 3 in g1 + 1 in g2 = 4 (orphan excluded, g_bad excluded)
+        self.assertEqual(m_full["units"]["dependency_observations"], 4)
+        # Unique versions = dx1, dx2, deep = 3 (shared dx1 counted once; dx1 != dx2)
+        self.assertEqual(m_full["units"]["unique_dependency_versions"], 3)
+        # Unique versionless packages = shared-dep, deep-dep = 2
+        self.assertEqual(m_full["units"]["unique_dependency_packages"], 2)
+        self.assertEqual(m_full["exclusions"]["unreachable_nodes_excluded"], 1)
+        self.assertEqual(m_full["exclusions"]["unavailable_or_failed_roots"], 1)
+        self.assertEqual(m_full["exclusions"]["partial_graph_roots_excluded_from_sensitivity"], 1)
+        self.assertEqual(m_full["denominators"]["graph_availability"], {
+            "unit": "unique_root_packages",
+            "denominator": 3,
+            "complete": 1,
+            "partial": 1,
+            "unavailable_or_excluded": 1,
+        })
+        obs_prev = m_full["denominators"]["vulnerability_prevalence"]["observation_level"]
+        self.assertEqual(obs_prev["denominator_complete_osv_observations"], 2)
+        self.assertEqual(obs_prev["matched_complete"], 2)
+        self.assertEqual(obs_prev["incomplete_osv_observations"], 1)
+        self.assertEqual(obs_prev["unknown_osv_observations"], 1)
+        uniq_prev = m_full["denominators"]["vulnerability_prevalence"]["unique_version_level"]
+        self.assertEqual(uniq_prev["denominator_complete_osv_unique_versions"], 1)
+        self.assertEqual(uniq_prev["matched_complete"], 1)
+        self.assertEqual(uniq_prev["incomplete_unique_versions"], 1)
+        self.assertEqual(uniq_prev["unknown_unique_versions"], 1)
+        self.assertEqual(m_full["shared_dependencies"], [{"purl": pilot.purl(dx1), "root_count": 2, "roots": sorted([pilot.purl(r1), pilot.purl(r2)])}])
+
+        # Depth limit excludes deep(depth 2) + records it in beyond_max_depth_nodes_excluded.
+        m_d1 = d1["methodology_audit"]
+        self.assertEqual(m_d1["units"]["dependency_observations"], 3)
+        self.assertEqual(m_d1["units"]["unique_dependency_versions"], 2)
+        self.assertEqual(m_d1["exclusions"]["beyond_max_depth_nodes_excluded"], 1)
+
+    def test_permutation_of_nodes_edges_and_roots_preserves_methodology_metrics(self):
+        r1 = key("alpha", "1.0", "PYPI")
+        r2 = key("beta", "1.0", "PYPI")
+        d1 = key("dep-one", "1.0", "PYPI")
+        g1 = {
+            "root": pilot.purl(r1),
+            "status": "ok",
+            "nodes": [{"purl": pilot.purl(r1), "key": r1, "depth": 0}, {"purl": pilot.purl(d1), "key": d1, "depth": 1}],
+            "edges": [{"from": pilot.purl(r1), "to": pilot.purl(d1)}],
+        }
+        g2 = {
+            "root": pilot.purl(r2),
+            "status": "ok",
+            "nodes": [{"purl": pilot.purl(r2), "key": r2, "depth": 0}, {"purl": pilot.purl(d1), "key": d1, "depth": 1}],
+            "edges": [{"from": pilot.purl(r2), "to": pilot.purl(d1)}],
+        }
+        pkgs = {
+            pilot.purl(r1): {"key": r1, "mapping": {"repository": "github.com/o/a", "status": "verified"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(r2): {"key": r2, "mapping": {"repository": "github.com/o/b", "status": "verified"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            pilot.purl(d1): {"key": d1, "mapping": {"repository": "github.com/o/d", "status": "verified"}, "osv": {"status": "ok", "ids": ["GHSA-1"]}, "artifact": {"status": "ok"}, "syft_observed": True},
+        }
+        cards = {
+            "github.com/o/a": {"status": "ok", "data": {"score": 8.0, "checks": [{"name": "Maintained", "score": 8}]}},
+            "github.com/o/b": {"status": "ok", "data": {"score": 8.0, "checks": [{"name": "Maintained", "score": 8}]}},
+            "github.com/o/d": {"status": "ok", "data": {"score": 2.0, "checks": [{"name": "Maintained", "score": 0}]}},
+        }
+        ds_a = {"collected_at": "2026-12-13T00:00:00Z", "projects": [g1, g2], "packages": pkgs, "scorecards": cards}
+        g1_rev = {**g1, "nodes": list(reversed(g1["nodes"]))}
+        g2_rev = {**g2, "nodes": list(reversed(g2["nodes"]))}
+        ds_b = {
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [g2_rev, g1_rev],
+            "packages": dict(reversed(list(pkgs.items()))),
+            "scorecards": dict(reversed(list(cards.items()))),
+        }
+        with tempfile.TemporaryDirectory() as ta, tempfile.TemporaryDirectory() as tb:
+            res_a = pilot.analyze_dataset(ds_a, ta, 7, 5)
+            res_b = pilot.analyze_dataset(ds_b, tb, 7, 5)
+        for section in ("methodology_audit", "shared_observed_signals", "threshold_sensitivity", "checks_by_root_ecosystem", "source_mappings", "coverage"):
+            self.assertEqual(res_a[section], res_b[section], section)
+
+    def test_finding3_ecosystem_identity_empty_ok_graph_and_scorecard_coverage_scope(self):
+        dep_canon = key("requests-toolbelt", "1.0.0", "PYPI")
+        dep_v2 = key("requests-toolbelt", "2.0.0", "PYPI")
+        cargo_upper_purl = "pkg:cargo/Foo@1.0.0"
+        cargo_lower_purl = "pkg:cargo/foo@1.0.0"
+        root_key = key("My_Root", "1.0.0", "PYPI")
+        g_root_a = {
+            "root": "pkg:pypi/My_Root@1.0.0",
+            "status": "ok",
+            "nodes": [
+                {"purl": "pkg:pypi/My_Root@1.0.0", "depth": 0},
+                {"purl": "pkg:pypi/Requests_Toolbelt@1.0.0", "depth": 1},
+                {"purl": pilot.purl(dep_v2), "depth": 1},
+                {"purl": cargo_upper_purl, "depth": 1},
+                {"purl": cargo_lower_purl, "depth": 1},
+            ],
+            "edges": [],
+        }
+        g_root_equiv = {
+            "root": "pkg:pypi/my.root@1.0.0",
+            "status": "ok",
+            "nodes": [
+                {"purl": "pkg:pypi/my-root@1.0.0", "depth": 0},
+                {"purl": "pkg:pypi/requests.toolbelt@1.0.0", "depth": 1},
+                {"purl": pilot.purl(dep_v2), "depth": 1},
+                {"purl": cargo_upper_purl, "depth": 1},
+                {"purl": cargo_lower_purl, "depth": 1},
+            ],
+            "edges": [],
+        }
+        g_conflict_1 = {
+            "root": "pkg:pypi/Conflicting_Pkg@1.0",
+            "status": "ok",
+            "nodes": [{"purl": "pkg:pypi/Conflicting_Pkg@1.0", "depth": 0}],
+            "edges": [],
+        }
+        g_conflict_2 = {
+            "root": "pkg:pypi/conflicting.pkg@1.0",
+            "status": "not_found",
+            "nodes": [],
+            "edges": [],
+        }
+        g_empty_ok = {
+            "root": "pkg:pypi/Empty_Ok@1.0",
+            "status": "ok",
+            "nodes": [],
+            "edges": [],
+        }
+        ds = {
+            "collected_at": "2026-12-13T00:00:00Z",
+            "projects": [g_root_a, g_root_equiv, g_conflict_1, g_conflict_2, g_empty_ok],
+            "packages": {
+                "pkg:pypi/my-root@1.0.0": {"key": root_key, "mapping": {"repository": "github.com/o/root", "status": "verified", "provenance": "PYPI_PUBLISH_ATTESTATION"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                pilot.purl(dep_canon): {"key": dep_canon, "mapping": {"repository": "github.com/o/toolbelt", "status": "verified", "provenance": "PYPI_PUBLISH_ATTESTATION"}, "osv": {"status": "ok", "ids": ["GHSA-tb-1"]}, "artifact": {"status": "ok"}, "syft_observed": True},
+                pilot.purl(dep_v2): {"key": dep_v2, "mapping": {"repository": "github.com/o/toolbelt", "status": "verified", "provenance": "PYPI_PUBLISH_ATTESTATION"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                cargo_upper_purl: {"key": {"system": "CARGO", "name": "Foo", "version": "1.0.0"}, "mapping": {"repository": "github.com/o/cargo-u", "status": "verified", "provenance": "PYPI_PUBLISH_ATTESTATION"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+                cargo_lower_purl: {"key": {"system": "CARGO", "name": "foo", "version": "1.0.0"}, "mapping": {"repository": "github.com/o/cargo-l", "status": "verified", "provenance": "PYPI_PUBLISH_ATTESTATION"}, "osv": {"status": "ok", "ids": []}, "artifact": {"status": "ok"}, "syft_observed": True},
+            },
+            "scorecards": {
+                "github.com/o/root": {"status": "ok", "data": {"score": 9.0, "checks": []}},
+                "github.com/o/toolbelt": {"status": "ok", "data": {"score": 3.0, "checks": []}},
+                "github.com/o/cargo-u": {"status": "ok", "data": {"score": 8.0, "checks": []}},
+                "github.com/o/cargo-l": {"status": "ok", "data": {"score": 8.0, "checks": []}},
+            },
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out = pilot.analyze_dataset(ds, tmp, 7, 5)
+        by_root = {row["root"]: row for row in out["projects"]}
+        # Equivalent PyPI roots collapsed to one project and matched canonical package records.
+        self.assertEqual(len(out["projects"]), 3)
+        self.assertIn("pkg:pypi/my-root@1.0.0", by_root)
+        self.assertEqual(by_root["pkg:pypi/my-root@1.0.0"]["repository_score"], 9.0)
+        self.assertEqual(by_root["pkg:pypi/my-root@1.0.0"]["low_scoring_dependencies"], 2)
+        self.assertEqual(by_root["pkg:pypi/my-root@1.0.0"]["osv_matched_dependencies"], 1)
+        # Equivalent conflicting PyPI roots detected; empty-nodes "ok" reclassified as "invalid".
+        self.assertEqual(by_root["pkg:pypi/conflicting-pkg@1.0"]["graph_status"], "conflicting")
+        self.assertEqual(by_root["pkg:pypi/empty-ok@1.0"]["graph_status"], "invalid")
+        self.assertEqual(out["coverage"]["graph_status"], {"ok": 1, "conflicting": 1, "invalid": 1})
+        self.assertEqual(out["methodology_audit"]["denominators"]["graph_availability"]["complete"], 1)
+        self.assertEqual(out["methodology_audit"]["denominators"]["graph_availability"]["unavailable_or_excluded"], 2)
+        # Case-sensitive Cargo versions stay separate (2 Cargo + 2 toolbelt versions = 4 unique versions, 3 unique packages).
+        self.assertEqual(out["methodology_audit"]["units"]["unique_dependency_versions"], 4)
+        self.assertEqual(out["methodology_audit"]["units"]["unique_dependency_packages"], 3)
+        # Scorecard coverage counts dependency repos (depth>=1: toolbelt, cargo-u, cargo-l = 3) separately from depth 0..max_depth (+ root = 4).
+        sc_cov = out["methodology_audit"]["denominators"]["scorecard_coverage"]
+        self.assertEqual(sc_cov["denominator"], 3)
+        self.assertEqual(sc_cov["with_valid_scorecard"], 3)
+        self.assertEqual(sc_cov["including_root_depth_0"]["denominator"], 4)
+        self.assertEqual(sc_cov["including_root_depth_0"]["with_valid_scorecard"], 4)
 
 
 if __name__ == "__main__":

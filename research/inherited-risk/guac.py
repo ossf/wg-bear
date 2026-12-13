@@ -17,13 +17,17 @@ from pilot import (
     canonical_syft_purl,
     deduplicate_project_graphs,
     has_osv_matches,
+    normalize_purl,
     now,
     read_json,
+    resolve_executable,
     scorecard_checks,
     scorecard_value,
     syft_observation,
+    usable_mapping_repository,
     validate_dataset,
     write_json,
+    write_text_utf8,
 )
 
 
@@ -115,13 +119,22 @@ def joined_sbom(dataset, syft):
         raw_purl = component.get("purl")
         if not isinstance(raw_purl, str) or not raw_purl.strip():
             continue
+        norm_info = normalize_purl(raw_purl)
+        norm_purl = norm_info["normalized_purl"]
+        if norm_purl is None:
+            continue
+        parsed_comp = norm_info["components"]
         base_purl = raw_purl.split("#", 1)[0].split("?", 1)[0]
-        if base_purl in exact_inventory:
-            if exact_inventory[base_purl].get("hashes") != component.get("hashes"):
-                conflicting_exact.add(base_purl)
+        if norm_info["identity_qualifiers"]:
+            q_str = "&".join(f"{k}={v}" for k, v in sorted(norm_info["identity_qualifiers"].items()))
+            base_key = f"{base_purl}?{q_str}"
         else:
-            exact_inventory[base_purl] = component
-        norm_purl = canonical_syft_purl(base_purl)
+            base_key = base_purl
+        if base_key in exact_inventory:
+            if exact_inventory[base_key].get("hashes") != component.get("hashes"):
+                conflicting_exact.add(base_key)
+        else:
+            exact_inventory[base_key] = component
         if norm_purl in normalized_inventory:
             existing = normalized_inventory[norm_purl]
             existing_purl = existing.get("purl")
@@ -157,9 +170,21 @@ def joined_sbom(dataset, syft):
             if isinstance(raw_registry_purl, str) and raw_registry_purl.strip()
             else identifier
         )
-        norm_registry_id = canonical_syft_purl(registry_id)
-        original = None if registry_id in conflicting_exact else exact_inventory.get(registry_id)
-        if original is None and registry_id not in conflicting_exact and norm_registry_id not in conflicting_normalized:
+        reg_norm_info = normalize_purl(registry_id)
+        norm_registry_id = reg_norm_info["normalized_purl"]
+        reg_base = registry_id.split("#", 1)[0].split("?", 1)[0]
+        if reg_norm_info["identity_qualifiers"]:
+            q_str = "&".join(f"{k}={v}" for k, v in sorted(reg_norm_info["identity_qualifiers"].items()))
+            reg_exact_key = f"{reg_base}?{q_str}"
+        else:
+            reg_exact_key = reg_base
+        original = None if (norm_registry_id is None or reg_exact_key in conflicting_exact) else exact_inventory.get(reg_exact_key)
+        if (
+            original is None
+            and reg_exact_key not in conflicting_exact
+            and norm_registry_id is not None
+            and norm_registry_id not in conflicting_normalized
+        ):
             original = normalized_inventory.get(norm_registry_id)
         properties = []
         observation = syft_observation(package)
@@ -187,6 +212,8 @@ def joined_sbom(dataset, syft):
             if isinstance(orig_purl, str):
                 observed_purl = orig_purl.split("#", 1)[0].split("?", 1)[0]
                 component["properties"].append({"name": "bear:syft-purl", "value": observed_purl})
+                if norm_registry_id is not None:
+                    component["properties"].append({"name": "bear:syft-normalized-purl", "value": norm_registry_id})
         if registry_id != identifier:
             component["properties"].append({"name": "bear:version-alias-evidence", "value": "saved registry response for requested version"})
         components.append(component)
@@ -426,9 +453,9 @@ class GraphQL:
 
     def call(self, query, variables=None):
         payload = {"query": query, "variables": variables or {}}
-        body = json.dumps(payload).encode()
+        body = json.dumps(payload).encode("utf-8")
         with urlopen(Request(self.endpoint, data=body, headers={"Content-Type": "application/json"}), timeout=60) as response:
-            result = json.load(response)
+            result = json.loads(response.read().decode("utf-8"))
         self.index += 1
         write_json(self.output / f"request-{self.index:04d}.json", {"request": payload, "response": result, "at": now()})
         if result.get("errors") or "data" not in result:
@@ -443,11 +470,17 @@ def ingest(args):
     dataset = validate_dataset(read_json(root / "dataset.json"))
     cdx = joined_sbom(dataset, read_json(root / "syft.cdx.json"))
     write_json(root / "joined.cdx.json", cdx)
-    binary = str(Path(args.guacone).resolve()) if "/" in args.guacone else args.guacone
+    binary = resolve_executable(args.guacone)
     # No add-* flags: GUAC consumes the collected snapshot, without refreshing evidence.
-    result = subprocess.run([binary, "collect", "--gql-addr", args.endpoint, "files", str(root / "joined.cdx.json")],
-                            capture_output=True, text=True, timeout=180)
-    (output / "ingest.log").write_text(result.stdout + result.stderr)
+    result = subprocess.run(
+        [binary, "collect", "--gql-addr", args.endpoint, "files", str(root / "joined.cdx.json")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=180,
+    )
+    write_text_utf8(output / "ingest.log", (result.stdout or "") + (result.stderr or ""))
     result.check_returncode()
     gql = GraphQL(args.endpoint, output)
     packages = dataset["packages"]
@@ -468,7 +501,13 @@ def ingest(args):
 
     attested_mappings = []
     skipped_source_associations = []
+    excluded_inferred_mappings = []
     valid_repos = set()
+    inferred_reasons = {
+        "unverified_inferred_mapping",
+        "missing_verified_mapping_candidates",
+        "unverified_mapping_provenance",
+    }
     for identifier in identifiers:
         package = packages[identifier]
         mapping = package.get("mapping")
@@ -478,9 +517,27 @@ def ingest(args):
             skipped_source_associations.append({"purl": identifier, "repository": None, "reason": "malformed_mapping"})
             continue
         repo = mapping.get("repository")
-        if repo is None:
+        candidates = mapping.get("candidates")
+        if (
+            repo is None
+            and mapping.get("status") in (None, "unknown", "missing")
+            and mapping.get("confidence") in (None, "unknown", "missing")
+            and not (isinstance(candidates, list) and candidates)
+        ):
             continue
-        clean_repo = valid_source_repository(repo)
+        usable_repo, mapping_err = usable_mapping_repository(mapping, allow_inferred=False)
+        if usable_repo is None:
+            record = {
+                "purl": identifier,
+                "repository": repo if isinstance(repo, str) else None,
+                "reason": mapping_err,
+            }
+            if mapping_err in inferred_reasons:
+                excluded_inferred_mappings.append(record)
+            else:
+                skipped_source_associations.append(record)
+            continue
+        clean_repo = valid_source_repository(usable_repo)
         if clean_repo is None:
             skipped_source_associations.append({"purl": identifier, "repository": repo if isinstance(repo, str) else None, "reason": "invalid_repository_identifier"})
             continue
@@ -663,6 +720,7 @@ def ingest(args):
               "verified_source_associations": verified_sources,
               "missing_source_associations": len(missing_sources),
               "skipped_source_associations": len(skipped_source_associations),
+              "excluded_inferred_mappings": len(excluded_inferred_mappings),
               "scorecards": len(raw_scorecards),
               "expected_scorecards": len(expected_scorecards),
               "verified_scorecards": verified_scorecards,
@@ -702,6 +760,7 @@ def ingest(args):
         "skipped_scorecards": skipped_scorecards,
         "unmapped_scorecards": sorted(unmapped_scorecards),
         "skipped_source_associations": skipped_source_associations,
+        "excluded_inferred_mappings": excluded_inferred_mappings,
         "skipped_vulnerability_attestations": skipped_vulnerability_attestations,
         "missing_source_associations": [{"purl": p, "repository": r} for p, r in missing_sources],
         "missing_scorecards": [{"repository": r, "timeScanned": t} for r, t in missing_scorecards],

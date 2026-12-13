@@ -14,100 +14,73 @@ cannot establish how common inherited risk is across either ecosystem.
 
 1. Collect a resolved dependency graph for each pinned release from deps.dev.
    Preserve graph errors and compute shortest observed dependency depths.
-2. Retrieve explicit package-to-source associations. Retain their provenance;
-   conflicting repositories stay ambiguous. Registry metadata is not automatically
-   proof of release provenance.
-3. Download a wheel or npm archive for each returned package version and verify
-   its registry digest. Extract only the wheel's `METADATA` or npm `package.json`.
-   Do not install packages, run lifecycle scripts or build source distributions.
-4. Generate native Syft JSON and CycloneDX SBOMs from those authentic metadata
-   files. Record which graph identities were actually observed, normalizing npm
-   package-name casing when comparing Syft pURLs (e.g. `JSONStream` vs
-   `jsonstream`) while leaving other ecosystems unchanged. Preserve registry
-   version aliases, such as a registry answering `3.20.0` with version `3.20`.
-5. Retrieve available OpenSSF Scorecard results and query OSV for exact versioned
-   package URLs. Preserve the request, response bytes, timestamps and SHA-256
-   digests. Malformed or empty dependency graph responses are recorded with
-   `status: "invalid"` and diagnostic errors so one unusable root does not abort
-   collection for other roots. When an initial lowercase GitHub Scorecard lookup
-   succeeds or returns HTTP 404, query `deps.dev` `GetProject` for
-   `scorecard.repository.name`; if it resolves to the same GitHub repository
-   with different casing, query the Scorecard API at that canonical path while
-   preserving both lookup outcomes as evidence (never substituting the older
-   embedded `GetProject` score). Canonical responses are selected only after
-   validating response structure and repository identity: recovering from HTTP
-   404 when valid, or superseding an `ok` lowercase lookup only when both
-   responses have parseable `date` values and the canonical result is strictly
-   newer. Because freshness comparison relies on reported `date` metadata, a
-   canonical lookup with a missing/unparseable date or an equal date does not
-   supersede the initial result. OSV batch responses are validated per entry when
-   the returned result count matches the batch size so paginated, errored, or
-   malformed items stay `unknown` without discarding valid sibling results (whole
-   batches are still marked `unknown` on transport errors or length mismatches;
-   paginated OSV entries are not automatically fetched across pages). A run
-   reuses its saved responses; a new collection uses a new directory.
-6. Analyse check scores, inherited signals, shared package versions, threshold
-   sensitivity and optional dependency-depth limits.
-7. Ingest a labelled, derived CycloneDX view into GUAC. Link the same snapshot's
-   packages, repositories, Scorecards and positive OSV matches. Verify that GUAC
-   returns the expected package versions and actual dependency edges.
+2. Retrieve explicit package-to-source associations from `deps.dev` `SOURCE_REPO` relations and preserve candidate provenance. Distinguish `verified` attestations (e.g. `PYPI_PUBLISH_ATTESTATION`, `SLSA_ATTESTATION`) from `inferred` (`UNVERIFIED_METADATA`), `ambiguous`, `conflicting`, `invalid`, `missing`, and `unknown` associations. Conflicting or ambiguous associations never produce a single arbitrary repository claim, never generate verified GUAC `HasSourceAt` links, and never inherit Scorecard scores.
+3. Download a wheel (`.whl`) or npm tarball (`.tgz`) over HTTPS through the bounded HTTP client (`MAX_DOWNLOAD = 30 MiB` enforced incrementally on the stream without trusting `Content-Length`), verify its registry digest, and inspect metadata statically without installing packages, importing modules, running `setup.py`, or executing lifecycle scripts. PyPI wheels enforce bounded entry counts (`10,000`), uncompressed size (`256 MiB`), compression ratio (`100:1`), and `METADATA` byte limits (`4 MiB`), rejecting path traversal and symlinks while validating `Name` and `Version`. npm tarballs accept a single safe top-level directory containing `package.json`.
+4. Generate native Syft JSON and CycloneDX SBOMs from those authentic metadata files. Track `original_purl` alongside ecosystem-aware `normalized_purl` (normalizing npm scoped/mixed-case names and PyPI PEP 503 names while preserving case-sensitivity in ecosystems such as Cargo/Maven and keeping distinct versions and material identity qualifiers separate). Unsupported or malformed pURLs are rejected safely rather than fabricating joins. Record registry version aliases, such as a registry answering `3.20.0` with `3.20`.
+5. Retrieve available OpenSSF Scorecard results and query OSV for exact versioned package names using bounded, failure-safe HTTP caching, redirect limits (`max_redirects = 5`, blocking protocol downgrades and loopback redirects), and transient-error retries (honoring `Retry-After` on HTTP 429 and never retrying HTTP 401/403/404 blindly). Cache keys incorporate method, URL, payload, and request headers; failed responses are never converted into clean results. When an initial Scorecard lookup succeeds or returns HTTP 404, query `deps.dev` `GetProject` for canonical repository casing and retry at most once only when canonical GitHub identity differs meaningfully and validates against the expected repository (never letting a failed retry overwrite a valid initial result). OSV `/v1/querybatch` requests preserve original npm package casing across bounded continuation pages (up to `max_pages = 20` with cycle detection), isolate per-entry errors, and record first-seen per-advisory SHA-256 provenance while keeping `incomplete` partial results distinct from clean or `unknown` results.
+6. Analyse check scores, inherited signals, shared package versions, mapping diagnostics, methodology denominators, threshold sensitivity, and optional dependency-depth limits, and emit a `artifact-integrity.json` SHA-512 manifest verifying generated files independently from OSV/GUAC SHA-256 provenance.
+7. Ingest a labelled, derived CycloneDX view (`joined.cdx.json`) into GUAC. Link only valid, unambiguous packages, repositories, dated Scorecards, and validated per-advisory OSV matches, verifying exact backend identities in `guac/verification.json`.
 
 The original Syft SBOM, deps.dev graph, and derived `joined.cdx.json` remain
 separate. Dependency edges in the joined view come from deps.dev. None of these
 outputs is claimed to be a complete installed-runtime SBOM.
 
-## Requirements
+## Requirements and cross-platform execution
 
-- Python 3.11 or newer; no third-party Python packages.
-- [Syft](https://github.com/anchore/syft), tested with **v1.57.2**.
+- **Python:** Python **3.11 or newer**; zero third-party Python dependencies (standard library only). Tested on **Windows, Linux, and macOS**.
+- **Deterministic text and paths:** All JSON manifests, analysis outputs, text reports, and GUAC logs read and write explicit **UTF-8** with normalized **LF (`\n`)** line endings and handle Unicode/space paths cleanly via `pathlib.Path` (`resolve_executable()` resolves both `/` and `\` binary paths). Subprocess outputs use explicit UTF-8 decoding with replacement for invalid terminal bytes.
+- [Syft](https://github.com/anchore/syft), tested with **v1.57.2** (required only for live `collect`).
 - For graph ingestion, `guacone` and `guacgql` from
-  [GUAC](https://github.com/guacsec/guac), tested with **v1.1.0**.
-- Network access to deps.dev, api.securityscorecards.dev, api.osv.dev, PyPI,
-  files.pythonhosted.org and registry.npmjs.org during collection.
+  [GUAC](https://github.com/guacsec/guac), tested with **v1.1.0** (required only for live `guac.py` runs; unit tests mock both offline).
+- Network access to `api.deps.dev`, `api.securityscorecards.dev`, `api.osv.dev`, `pypi.org`,
+  `files.pythonhosted.org`, and `registry.npmjs.org` is required **only** during live `collect`. Analysis, export, integrity verification, and the full unit-test suite run completely offline.
 
 Obtain binaries from the projects' releases and verify their published checksums.
-No GitHub API token, BigQuery credentials, package installation, or paid service
-is required by the collector. Binary installation is intentionally separate.
+No GitHub API token, PyPI token, BigQuery credentials, package installation, or paid service
+is required by the collector, analyzer, or tests. Binary installation is intentionally separate.
 
-## Run from the repository root
+## Offline vs. online commands (from repository root)
+
+### Offline commands (no network or external binaries required)
 
 ```sh
+# Run the complete offline regression test suite (Windows/Linux/macOS; Python 3.11+)
 python3 -m unittest discover -s research/inherited-risk -p 'test_*.py' -v
 
+# Replay offline analysis on a copy of the checked-in example run
+# (copy first if you want to keep the repository's example/analysis.json untouched)
+python3 research/inherited-risk/pilot.py analyze --run /tmp/bear-example --good 7 --low 5
+
+# Compare direct dependencies with the full observed graph (--max-depth 1)
+python3 research/inherited-risk/pilot.py analyze --run /tmp/bear-example --max-depth 1
+
+# Export a collected snapshot into a portable snapshot and write artifact-integrity.json
+python3 research/inherited-risk/pilot.py export --run /tmp/bear-example --output /tmp/bear-export
+
+# Independently verify generated artifacts against the SHA-512 integrity manifest
+python3 research/inherited-risk/pilot.py verify-artifacts --run /tmp/bear-export
+```
+
+### Online / external-tool commands
+
+```sh
+# Collect live evidence (requires network access + Syft binary)
 python3 research/inherited-risk/pilot.py collect \
   --sample research/inherited-risk/sample.json \
   --output research/inherited-risk/artifacts/my-run \
   --syft /path/to/syft
-
-python3 research/inherited-risk/pilot.py analyze \
-  --run research/inherited-risk/artifacts/my-run --good 7 --low 5
-
-# Compare direct dependencies with the full observed graph.
-python3 research/inherited-risk/pilot.py analyze \
-  --run research/inherited-risk/artifacts/my-run --max-depth 1
 ```
 
-Analysis is offline and overwrites `analysis.json` and `report.txt` in the selected
-run. Collection refuses to overwrite an existing `dataset.json`. A failed
-collection can resume using already saved HTTP responses; use a new run directory
-to request fresh upstream evidence.
+`analyze` runs offline and overwrites `analysis.json`, `report.txt`, and `artifact-integrity.json` in the selected run directory. Collection refuses to overwrite an existing `dataset.json`. On Windows PowerShell, substitute `python` (or your Python 3.11+ path) for `python3`.
 
-`example/dataset.json` is a portable snapshot of the live integration run. It
-retains the evidence URLs, hashes, collection times, graph edges, check values,
-mapping provenance and query outcomes needed to replay the analysis. Full HTTP
-response bodies and distribution archives remain in the collecting user's
-ignored `artifacts/` directory rather than being bundled in the repository.
+`example/dataset.json` is a portable snapshot of the live integration run (`2026-12-05T05:05:25.447969Z`). It retains evidence URLs, SHA-256 digests, collection times, graph edges, check values, mapping provenance, and query outcomes needed to replay the analysis offline. See [`fixture_catalog.json`](fixture_catalog.json) for the complete provenance inventory distinguishing captured snapshots from synthetic, historical, partial, and malformed test fixtures.
 
-```sh
-# Copy first if you want to preserve the checked-in example reports.
-python3 research/inherited-risk/pilot.py analyze \
-  --run research/inherited-risk/example
+## Artifact integrity (SHA-512) vs. evidence provenance (SHA-256)
 
-# Export another run into a portable, analysis-replayable snapshot.
-python3 research/inherited-risk/pilot.py export \
-  --run research/inherited-risk/artifacts/my-run \
-  --output /tmp/bear-example
-```
+The pipeline separates two distinct hash responsibilities:
+
+- **Evidence provenance (SHA-256):** Upstream HTTP responses and metadata (`evidence["sha256"]`, `archive_sha256`, and GUAC `documentRef: "sha256:..."`) use exact 64-character hexadecimal SHA-256 digests validating raw API responses collected during `collect`.
+- **Generated artifact integrity (SHA-512):** `collect`, `analyze`, `export`, and `verify-artifacts` produce and verify `artifact-integrity.json` using streamed chunked **SHA-512** (`sha512_file()`, 128-hex digests + `size_bytes`) with constant-time digest comparison (`hmac.compare_digest`). Verification explicitly fails and distinguishes `manifest_missing`, `malformed_manifest`, `unsupported_algorithm`, `unsafe_artifact_path`, `artifact_missing`, `invalid_digest`, `size_mismatch`, and `digest_mismatch`.
 
 ## GUAC
 
@@ -159,6 +132,20 @@ ingestion logs and a final verification summary are written beneath the run's
 | Do well-scored roots inherit signals? | Per-root counts and `threshold_sensitivity` | Root thresholds 6/7/8 and dependency thresholds 3/5 are illustrative definitions. `partial_graph_roots` and `unavailable_graph_roots` stay explicit outside `eligible_roots`; unknown dependency scores and unknown OSV outcomes remain explicit. |
 | How do observed signals vary by depth? | `by_depth` per project | Breaks down `dependencies`, `low_scoring_dependencies`, `osv_matched_dependencies`, `unknown_scores`, `unknown_osv`, and `syft_unobserved_dependencies` by shortest observed dependency depth (`"1"`, `"2"`, ...). |
 | Are weak points shared across roots? | `shared_observed_signals` | Includes only package versions observed beneath at least two sampled roots with a low score or public OSV match. It is not a centrality estimate for an ecosystem. |
+
+### Methodology, units of analysis, and denominators (`methodology_audit`)
+
+`analysis.json` separates distinct units of analysis under `methodology_audit` instead of reusing one global denominator across unrelated metrics:
+
+- **Units of analysis:**
+  - `root_packages`: unique deduplicated root packages (`complete` + `partial` + `unavailable`/`conflicting`/`invalid`).
+  - `dependency_observations`: descendant `(root, node)` pairs across `ok` and `partial` graphs within `--max-depth`. Shared dependencies appear once per root exposure.
+  - `unique_dependency_versions`: distinct version-specific canonical dependency identities across eligible graphs within `--max-depth` (shared dependencies are counted once here, while distinct versions like `@1.0.0` vs `@2.0.0` remain separate).
+  - `unique_dependency_packages`: distinct versionless `(ecosystem, namespace, name)` packages.
+  - `unique_usable_mapped_repositories`: distinct GitHub repositories mapped across eligible dependencies (`depth >= 1`) within `--max-depth`. In `methodology_audit["denominators"]["scorecard_coverage"]`, explicit sub-denominators separate `verified_only` (positively attested provenance), `legacy_unverified_only` (historical `status="mapped"` snapshots replayed with preserved observations), and `exploratory_inferred_excluded` (inferred mappings, which never receive verified Scorecard attribution in analysis, even when pre-populated Scorecards exist); `including_root_depth_0` includes root repositories (`depth 0` to `--max-depth`, matching `checks_by_root_ecosystem`).
+- **Distinct evidence states:** The pipeline separates `verified`/`complete` (`ok`), `failed`, `unknown`, `unavailable`, `incomplete` (e.g. truncated OSV pagination keeping first-seen advisories without claiming completeness), and `not_applicable`. Missing, `incomplete`, or `unknown` evidence never enters clean/no-advisory numerators, and no composite security score is fabricated combining repository health, freshness, vulnerability evidence, and depth.
+- **Explicit exclusions and permutation determinism:** Conflicting roots, invalid graphs, `depth=None` unreachable nodes, nodes beyond `--max-depth`, and ambiguous/conflicting/inferred source mappings are tracked explicitly in `methodology_audit.exclusions` and `source_mappings["verification_tier_counts"]` rather than silently contaminating verified Scorecard attribution. Aggregated denominator counts, `shared_dependencies`, `source_mappings`, `checks_by_root_ecosystem`, and `threshold_sensitivity` are invariant to input ordering of projects, nodes, edges, packages, and Scorecards.
+- **Checked-in example vs. current analysis schema:** Checked-in [`example/analysis.json`](example/analysis.json) preserves the historical Phase 1–4b baseline output (`collected_at: 2026-12-05T05:05:25.447969Z`, without `methodology_audit` or `source_mappings`); running `pilot.py analyze` or `pilot.py export` into a fresh directory emits the current schema including `methodology_audit`, `source_mappings`, and `artifact-integrity.json`.
 
 ### Depth stratification and filtering
 
@@ -224,13 +211,19 @@ The pilot currently relies solely on `deps.dev` `GetDependencies` for graph cons
 
 ## Validation and remaining research work
 
-The offline regression suite currently contains 81 tests covering identity
-normalization, conflicting mappings, cycles, shortest paths, invalid or empty
-graphs, mismatched releases, missing or null Scorecard checks, OSV errors and
-per-item pagination isolation, conditional denominators, partial-graph reporting,
-root versus inherited advisory counts, duplicate-root deduplication, graph
-availability, casing recovery, cross-platform report encoding, and GUAC
-enrichment and ingestion validation.
+The offline regression suite currently contains **148 tests** across [`test_pilot.py`](test_pilot.py) and [`test_guac.py`](test_guac.py) covering:
+
+- Mixed-case and scoped npm OSV/deps.dev/Syft identity handling (Phases 1 & 11) and ecosystem-specific pURL normalization with preserved original pURLs and material qualifiers;
+- GUAC evidence identity verification, strict SHA-256 metadata provenance, and malformed SBOM/dataset isolation (Phases 2 & 4b);
+- Bounded OSV `/v1/querybatch` pagination with token-cycle guards and first-seen per-advisory provenance (Phase 3);
+- Imported dataset graph validation, cycle/shortest-path calculation, and denominator isolation (Phases 4a & 13);
+- Controlled Scorecard canonical repository normalization, mismatch rejection, and non-overwriting retries (Phase 5);
+- Cross-platform UTF-8/LF encoding, Unicode/space paths, and subprocess encoding across Windows, Linux, and macOS (Phase 6);
+- Chunked SHA-512 artifact integrity manifests and tampered/truncated/malformed failure detection (Phase 7);
+- Bounded static PyPI wheel `METADATA` inspection without code execution (Phase 8);
+- HTTP cache key isolation, stale/error cache handling, redirect scheme/loopback guards, and bounded retries (Phase 9);
+- Explicit source-mapping confidence/ambiguity (`verified`, `inferred`, `ambiguous`, `conflicting`, `invalid`, `missing`), verified-only Scorecard/GUAC source association filtering, and monorepo vs ambiguous-candidate isolation (Phase 10);
+- Fixture provenance cataloging and offline replay verification against `example/dataset.json` (Phase 12).
 
 The initial pilot validation passed 22 offline tests, and its live study run
 matched all 80 package versions in Syft and verified all 139 collected

@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "description": "Curated fixture provenance catalog separating captured upstream snapshots from synthetic, historical, partial, and malformed unit-test fixtures.",
+  "fixtures": [
+    {
+      "fixture_id": "study-sample",
+      "location": "research/inherited-risk/sample.json",
+      "fixture_type": "synthetic",
+      "source": "Manual convenience sample definition (pinned 2026-12-05)",
+      "schema_reference": "pilot sample.json v1",
+      "purpose": "Three-root PyPI and npm input sample for pilot validation",
+      "referenced_by": ["README.md", "research/inherited-risk/example/dataset.json"]
+    },
+    {
+      "fixture_id": "positive-osv-control-sample",
+      "location": "research/inherited-risk/validation-sample.json",
+      "fixture_type": "historical",
+      "source": "Pinned vulnerable historical PyPI release requests@2.19.1",
+      "schema_reference": "pilot sample.json v1",
+      "purpose": "Positive control verifying OSV advisory matching independently from the study sample",
+      "referenced_by": ["README.md", "research/inherited-risk/example/osv-control-verification.json"]
+    },
+    {
+      "fixture_id": "example-dataset",
+      "location": "research/inherited-risk/example/dataset.json",
+      "fixture_type": "captured",
+      "source": "Live collection run 2026-12-05T05:05:25.447969Z using collector 0.1.0 and Syft v1.57.2",
+      "schema_reference": "deps.dev v3 + OSV v1 + Scorecard v2 + Syft v1.57.2",
+      "purpose": "Portable offline replay snapshot for pilot analyze",
+      "collected_at": "2026-12-05T05:05:25.447969Z",
+      "syft_version": "1.57.2",
+      "referenced_by": ["README.md", "research/inherited-risk/example/analysis.json"]
+    },
+    {
+      "fixture_id": "example-analysis-and-report",
+      "location": "research/inherited-risk/example/analysis.json",
+      "fixture_type": "captured",
+      "source": "Deterministic analysis output generated from example/dataset.json",
+      "schema_reference": "pilot analysis.json v1",
+      "purpose": "Checked-in offline baseline report outputs paired with research/inherited-risk/example/report.txt",
+      "collected_at": "2026-12-05T05:05:25.447969Z",
+      "referenced_by": ["README.md"]
+    },
+    {
+      "fixture_id": "example-guac-verification",
+      "location": "research/inherited-risk/example/guac-verification.json",
+      "fixture_type": "captured",
+      "source": "Live GUAC v1.1.0 verification output recorded 2026-12-05T05:13:43.198530Z",
+      "schema_reference": "GUAC v1.1.0 GraphQL keyvalue verification summary",
+      "purpose": "Recorded verification counts from the live study ingestion run",
+      "verified_at": "2026-12-05T05:13:43.198530Z",
+      "referenced_by": ["README.md"]
+    },
+    {
+      "fixture_id": "example-osv-control-verification",
+      "location": "research/inherited-risk/example/osv-control-verification.json",
+      "fixture_type": "captured",
+      "source": "Live GUAC v1.1.0 control verification recorded 2026-12-05T05:12:43.017783Z",
+      "schema_reference": "GUAC v1.1.0 GraphQL keyvalue verification summary",
+      "purpose": "Recorded verification counts for the requests@2.19.1 positive advisory control",
+      "verified_at": "2026-12-05T05:12:43.017783Z",
+      "referenced_by": ["README.md"]
+    },
+    {
+      "fixture_id": "synthetic-identity-and-npm-casing-fixtures",
+      "location": "research/inherited-risk/test_pilot.py#Identities",
+      "fixture_type": "synthetic",
+      "source": "Synthetic unit-test inputs constructed for mixed-case npm (JSONStream, Haraka, @Scope/Pkg) and PyPI normalization",
+      "schema_reference": "deps.dev v3 GetDependencies/GetVersion + OSV v1 /v1/querybatch + PURL",
+      "purpose": "Regression coverage for Phase 1 OSV npm casing and URL preservation",
+      "referenced_by": ["test_pilot.Identities"]
+    },
+    {
+      "fixture_id": "synthetic-graph-and-malformed-fixtures",
+      "location": "research/inherited-risk/test_pilot.py#Graphs,MissingData,ImportedDatasetRobustness",
+      "fixture_type": "malformed",
+      "source": "Synthetic cyclic, orphan, unreachable, invalid-depth, duplicate-root, and malformed OSV/dataset fixtures",
+      "schema_reference": "deps.dev v3 GetDependencies + OSV v1 /v1/querybatch",
+      "purpose": "Ensure cycles, shortest paths, and invalid/missing evidence remain explicit and isolated from clean denominators",
+      "referenced_by": ["test_pilot.Graphs", "test_pilot.MissingData", "test_pilot.ImportedDatasetRobustness"]
+    },
+    {
+      "fixture_id": "synthetic-osv-pagination-and-partial-fixtures",
+      "location": "research/inherited-risk/test_pilot.py#OsvBatchPagination",
+      "fixture_type": "partial",
+      "source": "Synthetic paginated OSV batch responses with continuation tokens, token cycles, and mid-pagination failures",
+      "schema_reference": "OSV API v1 /v1/querybatch next_page_token",
+      "purpose": "Verify bounded pagination, npm casing retention across pages, and first-seen per-advisory provenance",
+      "referenced_by": ["test_pilot.OsvBatchPagination", "test_guac.OsvAdvisoryProvenance"]
+    },
+    {
+      "fixture_id": "synthetic-scorecard-casing-recovery-fixtures",
+      "location": "research/inherited-risk/test_pilot.py#ScorecardCasingRecovery",
+      "fixture_type": "synthetic",
+      "source": "Synthetic Scorecard API v2 and deps.dev v3 GetProject responses including 404, 429, 503, stale dates, and mismatches",
+      "schema_reference": "OpenSSF Scorecard API v2 + deps.dev v3 GetProject",
+      "purpose": "Verify controlled canonical retry, repository identity checks, and error preservation",
+      "referenced_by": ["test_pilot.ScorecardCasingRecovery"]
+    },
+    {
+      "fixture_id": "synthetic-pypi-wheel-and-npm-archive-fixtures",
+      "location": "research/inherited-risk/test_pilot.py#NpmArchiveRoots,PyPIWheelMetadata",
+      "fixture_type": "malformed",
+      "source": "Synthetic in-memory ZIP wheels and gzip tarballs including path traversal, symlinks, zip bombs, and mismatched metadata",
+      "schema_reference": "PEP 427 Wheel METADATA + npm registry tarball",
+      "purpose": "Verify bounded non-executing metadata inspection without live PyPI or npm network calls",
+      "referenced_by": ["test_pilot.NpmArchiveRoots", "test_pilot.PyPIWheelMetadata"]
+    },
+    {
+      "fixture_id": "synthetic-http-cache-redirect-retry-fixtures",
+      "location": "research/inherited-risk/test_pilot.py#HTTPReliability",
+      "fixture_type": "synthetic",
+      "source": "Synthetic streaming HTTP responses, redirects, Retry-After 429s, 403s, timeouts, and truncated JSON",
+      "schema_reference": "HTTP/1.1 semantics and urllib Request/HTTPError",
+      "purpose": "Verify cache isolation, stale-cache handling, redirect safety, and bounded retry classification offline",
+      "referenced_by": ["test_pilot.HTTPReliability"]
+    },
+    {
+      "fixture_id": "synthetic-source-mapping-and-purl-fixtures",
+      "location": "research/inherited-risk/test_pilot.py#SourceMappingAmbiguity,SyftPurlNormalization",
+      "fixture_type": "synthetic",
+      "source": "Synthetic verified/inferred/ambiguous/conflicting/monorepo mappings and ecosystem Syft pURLs",
+      "schema_reference": "deps.dev SOURCE_REPO relationProvenance + Package URL spec",
+      "purpose": "Verify mapping confidence, ambiguity protection, and ecosystem-aware Syft pURL normalization",
+      "referenced_by": ["test_pilot.SourceMappingAmbiguity", "test_pilot.SyftPurlNormalization"]
+    },
+    {
+      "fixture_id": "synthetic-guac-and-cdx-fixtures",
+      "location": "research/inherited-risk/test_guac.py#JoinedSBOM,PackageAndScorecardInputs,GraphQLErrors,OsvAdvisoryProvenance,GuacDatasetAndSbomRobustness",
+      "fixture_type": "synthetic",
+      "source": "Mocked GUAC v1.1.0 GraphQL responses and CycloneDX 1.5 SBOM components including malformed and partial records",
+      "schema_reference": "GUAC v1.1.0 GraphQL schema + CycloneDX 1.5",
+      "purpose": "Verify Phase 2 identity verification, Phase 3 advisory provenance, Phase 4b isolation, and Phase 10/11 guards offline",
+      "referenced_by": [
+        "test_guac.JoinedSBOM",
+        "test_guac.PackageAndScorecardInputs",
+        "test_guac.GraphQLErrors",
+        "test_guac.OsvAdvisoryProvenance",
+        "test_guac.GuacDatasetAndSbomRobustness"
+      ]
+    }
+  ]
+}

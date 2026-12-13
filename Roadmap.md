@@ -2,7 +2,7 @@
 
 The WG is planning for the following focus areas and activities.
 
-You can find more detals about ongoing and past activities in our
+You can find more details about ongoing and past activities in our
 [quarterly reports](https://github.com/ossf/tac/tree/main/TI-reports)
 to the OpenSSF TAC.
 

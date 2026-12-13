@@ -22,18 +22,96 @@ from pilot import (
     scorecard_checks,
     scorecard_value,
     syft_observation,
+    validate_dataset,
     write_json,
 )
 
 
+def validate_sbom_dataset(dataset):
+    """Validate required dataset structure for joined_sbom derivation."""
+    if not isinstance(dataset, dict):
+        raise ValueError("Dataset must be a JSON object")
+    if not isinstance(dataset.get("projects"), list):
+        raise ValueError("Dataset 'projects' must be a JSON array")
+    if not isinstance(dataset.get("packages"), dict):
+        raise ValueError("Dataset 'packages' must be a JSON object")
+    return dataset
+
+
+def validate_syft_sbom(syft):
+    """Validate CycloneDX Syft SBOM top-level structure and normalize missing/null components."""
+    if not isinstance(syft, dict):
+        raise ValueError("Syft CycloneDX SBOM must be a JSON object")
+    if "components" not in syft or syft["components"] is None:
+        return []
+    components = syft["components"]
+    if not isinstance(components, list):
+        raise ValueError("Syft CycloneDX 'components' must be a JSON array")
+    return components
+
+
+def _valid_graph_nodes(nodes):
+    """Validate graph nodes consistently with pilot analysis rules."""
+    if not isinstance(nodes, list) or not nodes:
+        return False
+    seen_purls = set()
+    for node in nodes:
+        if not isinstance(node, dict):
+            return False
+        node_purl = node.get("purl")
+        if not isinstance(node_purl, str) or not node_purl.strip():
+            return False
+        if "depth" not in node:
+            return False
+        depth = node["depth"]
+        if depth is not None and (type(depth) is not int or depth < 0):
+            return False
+        canon = canonical_syft_purl(node_purl)
+        if canon in seen_purls:
+            return False
+        seen_purls.add(canon)
+    return True
+
+
+def usable_project_edges(unique_projects):
+    """Extract deduplicated valid (from, to) edges strictly from usable ok/partial graphs."""
+    edges = set()
+    for graph in unique_projects:
+        if not isinstance(graph, dict):
+            continue
+        raw_root = graph.get("root")
+        if not isinstance(raw_root, str) or not raw_root.strip():
+            continue
+        if graph.get("status") not in ("ok", "partial"):
+            continue
+        if not _valid_graph_nodes(graph.get("nodes")):
+            continue
+        raw_edges = graph.get("edges", [])
+        if raw_edges is None:
+            continue
+        if not isinstance(raw_edges, list):
+            continue
+        for edge in raw_edges:
+            if not isinstance(edge, dict):
+                continue
+            src, dst = edge.get("from"), edge.get("to")
+            if isinstance(src, str) and src.strip() and isinstance(dst, str) and dst.strip():
+                edges.add((src, dst))
+    return edges
+
+
 def joined_sbom(dataset, syft):
     """Derive a labelled CycloneDX 1.5 view; original Syft and deps.dev files stay intact."""
+    validate_sbom_dataset(dataset)
+    raw_components = validate_syft_sbom(syft)
     components = []
     exact_inventory = {}
     conflicting_exact = set()
     normalized_inventory = {}
     conflicting_normalized = set()
-    for component in syft.get("components", []):
+    for component in raw_components:
+        if not isinstance(component, dict):
+            continue
         raw_purl = component.get("purl")
         if not isinstance(raw_purl, str) or not raw_purl.strip():
             continue
@@ -46,22 +124,39 @@ def joined_sbom(dataset, syft):
         norm_purl = canonical_syft_purl(base_purl)
         if norm_purl in normalized_inventory:
             existing = normalized_inventory[norm_purl]
-            existing_base = existing.get("purl", "").split("#", 1)[0].split("?", 1)[0]
+            existing_purl = existing.get("purl")
+            existing_base = existing_purl.split("#", 1)[0].split("?", 1)[0] if isinstance(existing_purl, str) else ""
             if existing_base != base_purl or existing.get("hashes") != component.get("hashes"):
                 conflicting_normalized.add(norm_purl)
         else:
             normalized_inventory[norm_purl] = component
-    unique_projects = deduplicate_project_graphs(dataset.get("projects", []))
+    unique_projects = deduplicate_project_graphs(dataset["projects"])
     conflicting_roots = sorted(
         graph["root"] for graph in unique_projects
-        if isinstance(graph.get("root"), str) and graph.get("status") == "conflicting"
+        if isinstance(graph, dict) and isinstance(graph.get("root"), str) and graph.get("status") == "conflicting"
     )
     edges = defaultdict(set)
-    for graph in unique_projects:
-        for edge in graph.get("edges", []):
-            edges[edge["from"]].add(edge["to"])
+    for source, target in usable_project_edges(unique_projects):
+        edges[source].add(target)
     for identifier, package in sorted(dataset["packages"].items()):
-        registry_id = package.get("artifact", {}).get("registry_purl") or identifier
+        if not isinstance(identifier, str) or not identifier.strip() or not isinstance(package, dict):
+            continue
+        key = package.get("key")
+        if (
+            not isinstance(key, dict)
+            or not isinstance(key.get("name"), str)
+            or not key["name"].strip()
+            or not isinstance(key.get("version"), str)
+            or not key["version"].strip()
+        ):
+            continue
+        artifact = package.get("artifact") if isinstance(package.get("artifact"), dict) else {}
+        raw_registry_purl = artifact.get("registry_purl")
+        registry_id = (
+            raw_registry_purl
+            if isinstance(raw_registry_purl, str) and raw_registry_purl.strip()
+            else identifier
+        )
         norm_registry_id = canonical_syft_purl(registry_id)
         original = None if registry_id in conflicting_exact else exact_inventory.get(registry_id)
         if original is None and registry_id not in conflicting_exact and norm_registry_id not in conflicting_normalized:
@@ -79,8 +174,8 @@ def joined_sbom(dataset, syft):
         })
         component = {
             "type": "library",
-            "name": package["key"]["name"],
-            "version": package["key"]["version"],
+            "name": key["name"],
+            "version": key["version"],
             "purl": identifier,
             "bom-ref": identifier,
             "properties": properties,
@@ -88,8 +183,10 @@ def joined_sbom(dataset, syft):
         if original:
             if "hashes" in original:
                 component["hashes"] = copy.deepcopy(original["hashes"])
-            observed_purl = original["purl"].split("#", 1)[0].split("?", 1)[0]
-            component["properties"].append({"name": "bear:syft-purl", "value": observed_purl})
+            orig_purl = original.get("purl")
+            if isinstance(orig_purl, str):
+                observed_purl = orig_purl.split("#", 1)[0].split("?", 1)[0]
+                component["properties"].append({"name": "bear:syft-purl", "value": observed_purl})
         if registry_id != identifier:
             component["properties"].append({"name": "bear:version-alias-evidence", "value": "saved registry response for requested version"})
         components.append(component)
@@ -99,10 +196,14 @@ def joined_sbom(dataset, syft):
             "name": "bear:conflicting-project-roots",
             "value": json.dumps(conflicting_roots),
         })
+    metadata = {
+        "component": {"type": "file", "name": "bear-study-sample.json", "bom-ref": "bear:study-sample"},
+        "properties": metadata_properties,
+    }
+    if isinstance(dataset.get("collected_at"), str) and dataset["collected_at"].strip():
+        metadata["timestamp"] = dataset["collected_at"]
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
-            "metadata": {"timestamp": dataset["collected_at"],
-                         "component": {"type": "file", "name": "bear-study-sample.json", "bom-ref": "bear:study-sample"},
-                         "properties": metadata_properties},
+            "metadata": metadata,
             "components": components,
             "dependencies": [{"ref": source, "dependsOn": sorted(targets)} for source, targets in sorted(edges.items())]}
 
@@ -264,6 +365,61 @@ def osv_scan_metadata(osv, advisory):
     }, None
 
 
+def valid_source_repository(repo):
+    """Return validated repository identifier with non-empty segments and no whitespace, else None."""
+    if not isinstance(repo, str) or not repo or any(ch.isspace() for ch in repo):
+        return None
+    segments = repo.split("/")
+    if len(segments) < 2 or any(not segment for segment in segments):
+        return None
+    return repo
+
+
+def has_source_at_input(package):
+    """Build HasSourceAtInputSpec only when metadata provenance and timestamp are valid."""
+    metadata = package.get("metadata")
+    if not isinstance(metadata, dict):
+        return None, "missing_metadata_evidence"
+    evidence = metadata.get("evidence")
+    if not isinstance(evidence, dict) or not evidence:
+        return None, "missing_metadata_evidence"
+    if evidence.get("error") is not None:
+        return None, "errored_metadata_evidence"
+    known_since = format_guac_scorecard_time(evidence.get("collected_at"))
+    if known_since is None:
+        return None, "missing_or_invalid_metadata_time"
+    sha256 = evidence.get("sha256")
+    if not isinstance(sha256, str) or _SHA256_RE.fullmatch(sha256) is None:
+        return None, "missing_or_invalid_metadata_sha256"
+    mapping = package.get("mapping")
+    raw_candidates = mapping.get("candidates") if isinstance(mapping, dict) else []
+    candidates = raw_candidates if isinstance(raw_candidates, list) else []
+    url = evidence.get("url") if isinstance(evidence.get("url"), str) else ""
+    return {
+        "knownSince": known_since,
+        "justification": "deps.dev SOURCE_REPO association; " + json.dumps(candidates, sort_keys=True),
+        "origin": url,
+        "collector": "bear-pilot/" + VERSION,
+        "documentRef": "sha256:" + sha256.lower(),
+    }, None
+
+
+def _valid_package_key(package):
+    if not isinstance(package, dict):
+        return None
+    key = package.get("key")
+    if (
+        not isinstance(key, dict)
+        or key.get("system") not in ("PYPI", "NPM")
+        or not isinstance(key.get("name"), str)
+        or not key["name"].strip()
+        or not isinstance(key.get("version"), str)
+        or not key["version"].strip()
+    ):
+        return None
+    return key
+
+
 class GraphQL:
     def __init__(self, endpoint, output):
         self.endpoint, self.output, self.index = endpoint, Path(output), 0
@@ -284,7 +440,7 @@ def ingest(args):
     root = Path(args.run).resolve()
     output = root / "guac"
     output.mkdir(exist_ok=True)
-    dataset = read_json(root / "dataset.json")
+    dataset = validate_dataset(read_json(root / "dataset.json"))
     cdx = joined_sbom(dataset, read_json(root / "syft.cdx.json"))
     write_json(root / "joined.cdx.json", cdx)
     binary = str(Path(args.guacone).resolve()) if "/" in args.guacone else args.guacone
@@ -295,26 +451,61 @@ def ingest(args):
     result.check_returncode()
     gql = GraphQL(args.endpoint, output)
     packages = dataset["packages"]
-    identifiers = sorted(packages)
+    identifiers = []
+    skipped_packages = []
+    for identifier in sorted(packages):
+        pkg_key = _valid_package_key(packages[identifier])
+        if pkg_key is None:
+            skipped_packages.append({"purl": identifier, "reason": "malformed_package_record"})
+        else:
+            identifiers.append(identifier)
     inputs = [guac_package_input(packages[identifier]["key"]) for identifier in identifiers]
-    response = gql.call("mutation($p:[IDorPkgInput!]!){ingestPackages(pkgs:$p){packageVersionID}}", {"p": inputs})
+    if inputs:
+        gql.call("mutation($p:[IDorPkgInput!]!){ingestPackages(pkgs:$p){packageVersionID}}", {"p": inputs})
     # Use full inputs: GUAC v1.1.0's keyvalue HasSourceAt match helper dereferences
     # packageInput even for an otherwise valid packageVersionID-only argument.
     package_ids = dict(zip(identifiers, inputs))
-    repos = sorted({p["mapping"]["repository"] for p in packages.values() if p["mapping"]["repository"]})
+
+    attested_mappings = []
+    skipped_source_associations = []
+    valid_repos = set()
+    for identifier in identifiers:
+        package = packages[identifier]
+        mapping = package.get("mapping")
+        if mapping is None:
+            continue
+        if not isinstance(mapping, dict):
+            skipped_source_associations.append({"purl": identifier, "repository": None, "reason": "malformed_mapping"})
+            continue
+        repo = mapping.get("repository")
+        if repo is None:
+            continue
+        clean_repo = valid_source_repository(repo)
+        if clean_repo is None:
+            skipped_source_associations.append({"purl": identifier, "repository": repo if isinstance(repo, str) else None, "reason": "invalid_repository_identifier"})
+            continue
+        hsa_spec, skip_reason = has_source_at_input(package)
+        if hsa_spec is None:
+            skipped_source_associations.append({"purl": identifier, "repository": clean_repo, "reason": skip_reason})
+        else:
+            valid_repos.add(clean_repo)
+            attested_mappings.append((identifier, clean_repo, hsa_spec))
+
+    repos = sorted(valid_repos)
     sources = [{"sourceInput": {"type": "git", "namespace": repo.rsplit("/", 1)[0], "name": repo.rsplit("/", 1)[1]}} for repo in repos]
-    response = gql.call("mutation($s:[IDorSourceInput!]!){ingestSources(sources:$s){sourceNameID}}", {"s": sources})
+    if sources:
+        gql.call("mutation($s:[IDorSourceInput!]!){ingestSources(sources:$s){sourceNameID}}", {"s": sources})
     source_ids = dict(zip(repos, sources))
-    mappings = [(identifier, p) for identifier, p in packages.items() if p["mapping"]["repository"]]
-    if mappings:
+    if attested_mappings:
         gql.call("""mutation($p:[IDorPkgInput!]!,$s:[IDorSourceInput!]!,$h:[HasSourceAtInputSpec!]!){
             ingestHasSourceAts(pkgs:$p,pkgMatchType:{pkg:SPECIFIC_VERSION},sources:$s,hasSourceAts:$h)}""",
-            {"p": [package_ids[i] for i, p in mappings], "s": [source_ids[p["mapping"]["repository"]] for i, p in mappings],
-             "h": [{"knownSince": p["metadata"]["evidence"]["collected_at"],
-                    "justification": "deps.dev SOURCE_REPO association; " + json.dumps(p["mapping"]["candidates"], sort_keys=True),
-                    "origin": p["metadata"]["evidence"]["url"], "collector": "bear-pilot/" + VERSION,
-                    "documentRef": "sha256:" + p["metadata"]["evidence"]["sha256"]} for i, p in mappings]})
-    candidate_cards = [(repo, response) for repo, response in dataset["scorecards"].items() if scorecard_value(response) is not None]
+            {"p": [package_ids[i] for i, _, _ in attested_mappings],
+             "s": [source_ids[repo] for _, repo, _ in attested_mappings],
+             "h": [spec for _, _, spec in attested_mappings]})
+    candidate_cards = [
+        (repo, card) for repo, card in dataset["scorecards"].items()
+        if isinstance(repo, str) and scorecard_value(card) is not None
+    ]
     ingested_cards = []
     skipped_scorecards = []
     unmapped_scorecards = []
@@ -407,12 +598,12 @@ def ingest(args):
 
     returned = {purl for package in raw_packages for purl in package_purls(package)}
     missing = sorted(set(identifiers) - returned)
-    unique_projects = deduplicate_project_graphs(dataset.get("projects", []))
+    unique_projects = deduplicate_project_graphs(dataset["projects"])
     conflicting_roots = sorted(
         graph["root"] for graph in unique_projects
-        if isinstance(graph.get("root"), str) and graph.get("status") == "conflicting"
+        if isinstance(graph, dict) and isinstance(graph.get("root"), str) and graph.get("status") == "conflicting"
     )
-    expected_edges = {(edge["from"], edge["to"]) for graph in unique_projects for edge in graph.get("edges", [])}
+    expected_edges = usable_project_edges(unique_projects)
     actual_edges = {
         (source, target)
         for edge in raw_deps
@@ -421,7 +612,7 @@ def ingest(args):
         for target in package_purls(edge.get("dependencyPackage"))
     }
     missing_edges = sorted(expected_edges - actual_edges)
-    expected_sources = {(identifier, p["mapping"]["repository"].lower()) for identifier, p in mappings}
+    expected_sources = {(identifier, repo.lower()) for identifier, repo, _ in attested_mappings}
     actual_sources = {
         (identifier, repo)
         for item in raw_sources
@@ -463,13 +654,15 @@ def ingest(args):
     verified_sources = len(expected_sources & actual_sources)
     verified_scorecards = len(expected_scorecards & actual_scorecards)
     verified_positives = len(expected_positives & actual_positives)
-    counts = {"package_versions_returned": len(returned), "expected_package_versions": len(packages),
+    counts = {"package_versions_returned": len(returned), "expected_package_versions": len(identifiers),
+              "skipped_packages": len(skipped_packages),
               "dependency_attestations": len(raw_deps), "expected_distinct_edges": len(expected_edges),
               "conflicting_project_roots": len(conflicting_roots),
               "source_associations": len(raw_sources),
               "expected_source_associations": len(expected_sources),
               "verified_source_associations": verified_sources,
               "missing_source_associations": len(missing_sources),
+              "skipped_source_associations": len(skipped_source_associations),
               "scorecards": len(raw_scorecards),
               "expected_scorecards": len(expected_scorecards),
               "verified_scorecards": verified_scorecards,
@@ -497,12 +690,18 @@ def ingest(args):
         failures.append("GUAC is missing specific collected OSV matches")
     if skipped_vulnerability_attestations:
         failures.append("OSV vulnerability attestations were skipped because provenance was invalid or unavailable")
+    if skipped_packages:
+        failures.append("Malformed package records were skipped during ingestion")
+    if skipped_source_associations:
+        failures.append("Source associations were skipped because mapping or metadata evidence was invalid")
     if counts["dependency_attestations"] < len(expected_edges):
         failures.append("GUAC has fewer dependency attestations than the collected graph")
     write_json(output / "verification.json", {"verified_at": now(), "endpoint": args.endpoint, "verified": not failures,
         "failures": failures, "counts": counts,
+        "skipped_packages": skipped_packages,
         "skipped_scorecards": skipped_scorecards,
         "unmapped_scorecards": sorted(unmapped_scorecards),
+        "skipped_source_associations": skipped_source_associations,
         "skipped_vulnerability_attestations": skipped_vulnerability_attestations,
         "missing_source_associations": [{"purl": p, "repository": r} for p, r in missing_sources],
         "missing_scorecards": [{"repository": r, "timeScanned": t} for r, t in missing_scorecards],

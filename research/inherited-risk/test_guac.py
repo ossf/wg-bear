@@ -60,8 +60,24 @@ class JoinedSBOM(unittest.TestCase):
 
     def test_duplicate_edges_from_shared_roots_are_deduplicated(self):
         edge = {"from": "pkg:pypi/a@1", "to": "pkg:pypi/b@1"}
-        data = {"collected_at": "2026-12-05T00:00:00Z", "packages": {},
-                "projects": [{"edges": [edge]}, {"edges": [edge]}]}
+        data = {
+            "collected_at": "2026-12-05T00:00:00Z",
+            "packages": {},
+            "projects": [
+                {
+                    "root": "pkg:pypi/root-1@1",
+                    "status": "ok",
+                    "nodes": [{"purl": "pkg:pypi/root-1@1", "depth": 0}, {"purl": "pkg:pypi/a@1", "depth": 1}, {"purl": "pkg:pypi/b@1", "depth": 2}],
+                    "edges": [edge],
+                },
+                {
+                    "root": "pkg:pypi/root-2@1",
+                    "status": "ok",
+                    "nodes": [{"purl": "pkg:pypi/root-2@1", "depth": 0}, {"purl": "pkg:pypi/a@1", "depth": 1}, {"purl": "pkg:pypi/b@1", "depth": 2}],
+                    "edges": [edge],
+                },
+            ],
+        }
         self.assertEqual(guac.joined_sbom(data, {})["dependencies"],
                          [{"ref": "pkg:pypi/a@1", "dependsOn": ["pkg:pypi/b@1"]}])
 
@@ -299,7 +315,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 scoped_purl: {
                     "key": scoped_key,
                     "mapping": {"repository": valid_repo, "status": "mapped", "candidates": []},
-                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps", "sha256": "m1"}},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps", "sha256": "a" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": scoped_purl},
                     "syft_observed": True,
@@ -307,7 +323,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 missing_date_purl: {
                     "key": missing_date_key,
                     "mapping": {"repository": missing_date_repo, "status": "mapped", "candidates": []},
-                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps2", "sha256": "m2"}},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps2", "sha256": "b" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": missing_date_purl},
                     "syft_observed": True,
@@ -315,7 +331,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 invalid_date_purl: {
                     "key": invalid_date_key,
                     "mapping": {"repository": invalid_date_repo, "status": "mapped", "candidates": []},
-                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps3", "sha256": "m3"}},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps3", "sha256": "c" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": invalid_date_purl},
                     "syft_observed": True,
@@ -461,7 +477,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 pkg_purl: {
                     "key": pkg_key,
                     "mapping": {"repository": repo, "status": "mapped", "candidates": []},
-                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps", "sha256": "m1"}},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps", "sha256": "a" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": pkg_purl},
                     "syft_observed": True,
@@ -693,7 +709,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 p1: {
                     "key": k1,
                     "mapping": {"repository": repo, "status": "mapped", "candidates": []},
-                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps1", "sha256": "m1"}},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps1", "sha256": "a" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": p1},
                     "syft_observed": True,
@@ -701,7 +717,7 @@ class PackageAndScorecardInputs(unittest.TestCase):
                 p2: {
                     "key": k2,
                     "mapping": {"repository": repo, "status": "mapped", "candidates": []},
-                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps2", "sha256": "m2"}},
+                    "metadata": {"evidence": {"collected_at": ev_time, "url": "https://deps2", "sha256": "b" * 64}},
                     "osv": {"status": "ok", "ids": [], "evidence": {}},
                     "artifact": {"status": "ok", "registry_purl": p2},
                     "syft_observed": True,
@@ -824,7 +840,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
         ev2 = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t2, "sha256": s2}
         ev_err = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t_err, "sha256": s_err, "error": "HTTP 503"}
 
-        meta_ev = {"url": "https://deps.dev", "collected_at": t0, "sha256": "meta-sha"}
+        meta_ev = {"url": "https://deps.dev", "collected_at": t0, "sha256": "d" * 64}
         dataset = {
             "collected_at": t0,
             "projects": [{"root": plain_purl, "status": "ok", "edges": []}],
@@ -1073,7 +1089,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
         s_err_64 = "e" * 64
         ev_a = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t1, "sha256": s1}
         ev_b2 = {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t2, "sha256": s2}
-        meta_ev = {"url": "https://deps.dev", "collected_at": t1, "sha256": "meta-sha"}
+        meta_ev = {"url": "https://deps.dev", "collected_at": t1, "sha256": "d" * 64}
 
         dataset = {
             "collected_at": t1,
@@ -1255,7 +1271,7 @@ class OsvAdvisoryProvenance(unittest.TestCase):
                     pkg_purl: {
                         "key": pkg_key,
                         "mapping": {"repository": repo, "status": "mapped", "candidates": []},
-                        "metadata": {"evidence": {"url": "https://deps.dev", "collected_at": t1, "sha256": "m"}},
+                        "metadata": {"evidence": {"url": "https://deps.dev", "collected_at": t1, "sha256": "d" * 64}},
                         "osv": osv,
                         "artifact": {"status": "ok", "registry_purl": pkg_purl},
                         "syft_observed": True,
@@ -1391,6 +1407,418 @@ class OsvAdvisoryProvenance(unittest.TestCase):
         self.assertEqual(
             v_fail["missing_positive_osv_matches"],
             [{"purl": pkg_purl, "vulnerabilityID": "ghsa-expected"}],
+        )
+
+
+class GuacDatasetAndSbomRobustness(unittest.TestCase):
+    def test_joined_sbom_schema_validation_and_malformed_record_isolation(self):
+        base_ds = {"collected_at": "2026-12-13T00:00:00Z", "projects": [], "packages": {}}
+        for bad_ds in ([], None, {}, {"projects": None, "packages": {}}, {"projects": [], "packages": None}):
+            with self.assertRaises(ValueError):
+                guac.joined_sbom(bad_ds, {})
+        for bad_syft in ([], None, {"components": "not-a-list"}, {"components": 123}):
+            with self.assertRaises(ValueError):
+                guac.joined_sbom(base_ds, bad_syft)
+
+        # Missing/null components, non-dict components, null artifacts, malformed packages/edges,
+        # and leftover edges in non-usable graphs do not crash or leak edges.
+        good_key = {"system": "PYPI", "name": "requests", "version": "2.32.3"}
+        good_purl = pilot.purl(good_key)
+        dep_key = {"system": "PYPI", "name": "idna", "version": "3.10"}
+        dep_purl = pilot.purl(dep_key)
+        ds = {
+            "projects": [
+                {
+                    "root": good_purl,
+                    "status": "ok",
+                    "nodes": [{"purl": good_purl, "depth": 0}, {"purl": dep_purl, "depth": 1}],
+                    "edges": [
+                        {"from": good_purl, "to": dep_purl},
+                        None,
+                        {},
+                        {"from": "", "to": dep_purl},
+                        {"from": good_purl, "to": None},
+                    ],
+                },
+                {
+                    "root": "pkg:pypi/part-root@1.0",
+                    "status": "partial",
+                    "nodes": [{"purl": "pkg:pypi/part-root@1.0", "depth": 0}],
+                    "edges": [{"from": "pkg:pypi/part-root@1.0", "to": dep_purl}],
+                },
+                {
+                    "root": "pkg:pypi/err-root@1.0",
+                    "status": "error",
+                    "nodes": [],
+                    "edges": [{"from": "pkg:pypi/err-root@1.0", "to": "pkg:pypi/leaked@1.0"}],
+                },
+                {
+                    "root": "pkg:pypi/invalid-empty@1.0",
+                    "status": "ok",
+                    "nodes": [],
+                    "edges": [{"from": "pkg:pypi/invalid-empty@1.0", "to": "pkg:pypi/leaked@1.0"}],
+                },
+                {"edges": [{"from": "pkg:pypi/unnamed@1.0", "to": "pkg:pypi/leaked@1.0"}]},
+                None,
+            ],
+            "packages": {
+                good_purl: {"key": good_key, "artifact": None, "syft_observed": True},
+                dep_purl: {"key": dep_key, "artifact": {"status": "ok", "registry_purl": None}, "syft_observed": None},
+                "pkg:pypi/bad-none@1.0": None,
+                "pkg:pypi/bad-key@1.0": {"key": {"name": "", "version": "1.0"}},
+            },
+        }
+        cdx_null = guac.joined_sbom(ds, {"components": None})
+        self.assertEqual([c["purl"] for c in cdx_null["components"]], [dep_purl, good_purl])
+        self.assertEqual(
+            cdx_null["dependencies"],
+            [
+                {"ref": "pkg:pypi/part-root@1.0", "dependsOn": [dep_purl]},
+                {"ref": good_purl, "dependsOn": [dep_purl]},
+            ],
+        )
+
+        # Positive control with non-dict sibling component and valid hash enrichment.
+        hashes = [{"alg": "SHA-256", "content": "deadbeef"}]
+        cdx_enriched = guac.joined_sbom(ds, {"components": [None, "bad", {"purl": dep_purl, "hashes": hashes}]})
+        by_purl = {c["purl"]: c for c in cdx_enriched["components"]}
+        self.assertEqual(by_purl[dep_purl]["hashes"], hashes)
+
+    def test_ingest_rejects_invalid_top_level_and_handles_empty_valid_dataset(self):
+        for bad_ds in ([], {"projects": [], "packages": {}}, {"projects": None, "packages": {}, "scorecards": {}}):
+            with tempfile.TemporaryDirectory() as tmp:
+                run_dir = Path(tmp)
+                (run_dir / "dataset.json").write_text(json.dumps(bad_ds), encoding="utf-8")
+                (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+                args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+                with self.assertRaises(ValueError):
+                    guac.ingest(args)
+
+        calls = []
+
+        class EmptyGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                calls.append(query)
+                return {"packages": [], "IsDependency": [], "HasSourceAt": [], "scorecards": [], "CertifyVuln": []}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(
+                json.dumps({"collected_at": "2026-12-13T00:00:00Z", "projects": [], "packages": {}, "scorecards": {}}),
+                encoding="utf-8",
+            )
+            (run_dir / "syft.cdx.json").write_text("{}", encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", EmptyGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                guac.ingest(args)
+            v = pilot.read_json(run_dir / "guac" / "verification.json")
+        self.assertEqual(len(calls), 1)
+        self.assertIs(v["verified"], True)
+        self.assertEqual(v["counts"]["expected_package_versions"], 0)
+        self.assertEqual(v["counts"]["expected_distinct_edges"], 0)
+
+    def test_ingest_isolates_malformed_records_and_leftover_edges_and_passes_valid_control(self):
+        root_key = {"system": "NPM", "name": "JSONStream", "version": "1.0.0"}
+        dep_key = {"system": "PYPI", "name": "idna", "version": "3.10"}
+        root_purl = pilot.purl(root_key)
+        dep_purl = pilot.purl(dep_key)
+        t1 = "2026-12-13T00:00:01Z"
+        sha64 = "a" * 64
+        repo = "github.com/org/js"
+        meta_ev = {"url": "https://deps.dev", "collected_at": t1, "sha256": sha64}
+
+        # Valid positive control with ok graph, usable partial graph, and invalid/error graphs carrying leftover edges.
+        valid_ds = {
+            "collected_at": t1,
+            "projects": [
+                {
+                    "root": root_purl,
+                    "status": "ok",
+                    "nodes": [{"purl": root_purl, "depth": 0}, {"purl": dep_purl, "depth": 1}],
+                    "edges": [{"from": root_purl, "to": dep_purl}],
+                },
+                {
+                    "root": "pkg:pypi/unavailable@1.0",
+                    "status": "error",
+                    "nodes": [],
+                    "edges": [{"from": "pkg:pypi/unavailable@1.0", "to": "pkg:pypi/ghost@1.0"}],
+                },
+            ],
+            "packages": {
+                root_purl: {
+                    "key": root_key,
+                    "mapping": {"repository": repo, "status": "mapped", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": ["GHSA-root"], "evidence": {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t1, "sha256": sha64}},
+                    "artifact": {"status": "ok", "registry_purl": root_purl},
+                    "syft_observed": True,
+                },
+                dep_purl: {
+                    "key": dep_key,
+                    "mapping": {"repository": None, "status": "unknown", "candidates": []},
+                    "metadata": {"evidence": meta_ev},
+                    "osv": {"status": "ok", "ids": [], "evidence": {"url": "https://api.osv.dev/v1/querybatch", "collected_at": t1, "sha256": sha64}},
+                    "artifact": None,
+                    "syft_observed": None,
+                },
+            },
+            "scorecards": {
+                repo: {"status": "ok", "data": {"score": 8.0, "date": "2026-12-01", "checks": []}, "evidence": meta_ev},
+                "github.com/org/null-card": None,
+            },
+        }
+
+        class ControlGQL:
+            def __init__(self, endpoint, output):
+                pass
+
+            def call(self, query, variables=None):
+                if "ingest" in query:
+                    return {}
+                return {
+                    "packages": [{"namespaces": [{"names": [{"versions": [{"purl": root_purl}, {"purl": dep_purl}]}]}]}],
+                    "IsDependency": [{
+                        "id": "e1",
+                        "package": {"namespaces": [{"names": [{"versions": [{"purl": root_purl}]}]}]},
+                        "dependencyPackage": {"namespaces": [{"names": [{"versions": [{"purl": dep_purl}]}]}]},
+                    }],
+                    "HasSourceAt": [{
+                        "id": "h1",
+                        "package": {"namespaces": [{"names": [{"versions": [{"purl": root_purl}]}]}]},
+                        "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "js"}]}]},
+                    }],
+                    "scorecards": [{
+                        "id": "sc1",
+                        "source": {"type": "git", "namespaces": [{"namespace": "github.com/org", "names": [{"name": "js"}]}]},
+                        "scorecard": {"timeScanned": "2026-12-01T00:00:00Z"},
+                    }],
+                    "CertifyVuln": [{
+                        "id": "v1",
+                        "package": {"namespaces": [{"names": [{"versions": [{"purl": root_purl}]}]}]},
+                        "vulnerability": {"type": "osv", "vulnerabilityIDs": [{"vulnerabilityID": "ghsa-root"}]},
+                    }],
+                }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(valid_ds), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": null}', encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", ControlGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                guac.ingest(args)
+            v_ctrl = pilot.read_json(run_dir / "guac" / "verification.json")
+            joined = pilot.read_json(run_dir / "joined.cdx.json")
+
+        self.assertIs(v_ctrl["verified"], True)
+        self.assertEqual(v_ctrl["counts"]["expected_distinct_edges"], 1)
+        self.assertEqual(joined["dependencies"], [{"ref": root_purl, "dependsOn": [dep_purl]}])
+
+        # Malformed package + invalid mapping/metadata -> safely skipped without crashes and recorded in verification failures.
+        bad_ds = copy.deepcopy(valid_ds)
+        bad_ds["packages"]["pkg:pypi/bad-entry@1.0"] = None
+        bad_ds["packages"][dep_purl]["mapping"] = {"repository": "github.com/org/no-meta", "status": "mapped"}
+        bad_ds["packages"][dep_purl]["metadata"] = None
+
+        class PartialBadGQL(ControlGQL):
+            def call(self, query, variables=None):
+                res = super().call(query, variables)
+                if "ingest" in query:
+                    return res
+                return res
+
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir = Path(tmp)
+            (run_dir / "dataset.json").write_text(json.dumps(bad_ds), encoding="utf-8")
+            (run_dir / "syft.cdx.json").write_text('{"components": [null]}', encoding="utf-8")
+            args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+            proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+            with patch.object(guac, "GraphQL", PartialBadGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                with self.assertRaises(ValueError) as ctx:
+                    guac.ingest(args)
+            v_bad = pilot.read_json(run_dir / "guac" / "verification.json")
+        self.assertIs(v_bad["verified"], False)
+        self.assertIn("Malformed package records were skipped during ingestion", str(ctx.exception))
+        self.assertIn("Source associations were skipped because mapping or metadata evidence was invalid", str(ctx.exception))
+        self.assertEqual(v_bad["skipped_packages"], [{"purl": "pkg:pypi/bad-entry@1.0", "reason": "malformed_package_record"}])
+        self.assertEqual(
+            v_bad["skipped_source_associations"],
+            [{"purl": dep_purl, "repository": "github.com/org/no-meta", "reason": "missing_metadata_evidence"}],
+        )
+        self.assertEqual(v_bad["counts"]["expected_source_associations"], 1)
+        self.assertEqual(v_bad["counts"]["verified_source_associations"], 1)
+        self.assertEqual(v_bad["counts"]["skipped_packages"], 1)
+        self.assertEqual(v_bad["counts"]["skipped_source_associations"], 1)
+
+    def test_has_source_at_input_enforces_exact_64_hex_sha256_and_normalizes_case(self):
+        base_time = "2026-12-13T00:00:00Z"
+        for raw_sha, expected_lower in (
+            ("0123456789abcdef" * 4, "0123456789abcdef" * 4),
+            ("F" * 64, "f" * 64),
+        ):
+            pkg = {
+                "mapping": {"repository": "github.com/org/repo", "candidates": []},
+                "metadata": {"evidence": {"url": "https://deps.dev", "collected_at": base_time, "sha256": raw_sha}},
+            }
+            spec, err = guac.has_source_at_input(pkg)
+            self.assertIsNone(err)
+            self.assertEqual(spec["documentRef"], "sha256:" + expected_lower)
+
+        for bad_sha in (
+            None,
+            True,
+            123,
+            "",
+            "   ",
+            "m1",
+            "a" * 63,
+            "a" * 65,
+            "g" * 64,
+            "-" * 64,
+            " " + "a" * 64,
+            "a" * 64 + "\n",
+            "٢" * 64,
+        ):
+            pkg = {
+                "mapping": {"repository": "github.com/org/repo", "candidates": []},
+                "metadata": {"evidence": {"url": "https://deps.dev", "collected_at": base_time, "sha256": bad_sha}},
+            }
+            spec, err = guac.has_source_at_input(pkg)
+            self.assertIsNone(spec)
+            self.assertEqual(err, "missing_or_invalid_metadata_sha256")
+
+    def test_repository_identity_validation_rejects_malformed_and_preserves_valid(self):
+        for good_repo in ("github.com/org/repo", "github.com/scope/pkg-name", "github.com/sub/org/repo"):
+            self.assertEqual(guac.valid_source_repository(good_repo), good_repo)
+
+        bad_repos = (
+            "github.com//repo",
+            "github.com/org/my repo",
+            "github.com/org/\trepo",
+            " github.com/org/repo",
+            "github.com/org/repo ",
+            "/repo",
+            "org/",
+            "/",
+            "noslash",
+            "",
+            123,
+        )
+        for bad_repo in bad_repos:
+            self.assertIsNone(guac.valid_source_repository(bad_repo))
+
+        # Integration through ingest() fails verification without emitting invalid HasSourceAt/Source.
+        pkg_key = {"system": "PYPI", "name": "bad-repo-pkg", "version": "1.0"}
+        pkg_purl = pilot.purl(pkg_key)
+        t1 = "2026-12-13T00:00:00Z"
+        for bad_repo in ("github.com//repo", "github.com/org/my repo"):
+            ds = {
+                "collected_at": t1,
+                "projects": [],
+                "packages": {
+                    pkg_purl: {
+                        "key": pkg_key,
+                        "mapping": {"repository": bad_repo, "status": "mapped", "candidates": []},
+                        "metadata": {"evidence": {"url": "https://deps.dev", "collected_at": t1, "sha256": "a" * 64}},
+                        "osv": {"status": "ok", "ids": []},
+                        "artifact": {"status": "ok", "registry_purl": pkg_purl},
+                        "syft_observed": True,
+                    }
+                },
+                "scorecards": {},
+            }
+            calls = []
+
+            class SpyGQL:
+                def __init__(self, endpoint, output):
+                    pass
+
+                def call(self, query, variables=None):
+                    calls.append(query)
+                    if "ingest" in query:
+                        return {}
+                    return {
+                        "packages": [{"namespaces": [{"names": [{"versions": [{"purl": pkg_purl}]}]}]}],
+                        "IsDependency": [],
+                        "HasSourceAt": [],
+                        "scorecards": [],
+                        "CertifyVuln": [],
+                    }
+
+            with tempfile.TemporaryDirectory() as tmp:
+                run_dir = Path(tmp)
+                (run_dir / "dataset.json").write_text(json.dumps(ds), encoding="utf-8")
+                (run_dir / "syft.cdx.json").write_text('{"components": []}', encoding="utf-8")
+                args = type("Args", (), {"run": str(run_dir), "endpoint": "http://localhost/query", "guacone": "guacone"})()
+                proc = type("Proc", (), {"stdout": "", "stderr": "", "check_returncode": lambda self: None})()
+                with patch.object(guac, "GraphQL", SpyGQL), patch.object(guac.subprocess, "run", return_value=proc):
+                    with self.assertRaisesRegex(ValueError, "Source associations were skipped"):
+                        guac.ingest(args)
+                v = pilot.read_json(run_dir / "guac" / "verification.json")
+            self.assertFalse(any("ingestSources" in q or "ingestHasSourceAts" in q for q in calls))
+            self.assertIs(v["verified"], False)
+            self.assertEqual(
+                v["skipped_source_associations"],
+                [{"purl": pkg_purl, "repository": bad_repo, "reason": "invalid_repository_identifier"}],
+            )
+
+    def test_usable_project_edges_validates_graph_nodes_consistently_with_pilot(self):
+        valid_edge = {"from": "pkg:pypi/good@1.0", "to": "pkg:pypi/dep@1.0"}
+        partial_edge = {"from": "pkg:pypi/part@1.0", "to": "pkg:pypi/dep2@1.0"}
+        leaked_edge = {"from": "pkg:pypi/bad@1.0", "to": "pkg:pypi/should-not-emit@1.0"}
+        projects = [
+            {
+                "root": "pkg:pypi/good@1.0",
+                "status": "ok",
+                "nodes": [
+                    {"purl": "pkg:pypi/good@1.0", "depth": 0},
+                    {"purl": "pkg:pypi/dep@1.0", "depth": 1},
+                    {"purl": "pkg:pypi/orphan@1.0", "depth": None},
+                ],
+                "edges": [valid_edge],
+            },
+            {
+                "root": "pkg:pypi/part@1.0",
+                "status": "partial",
+                "nodes": [{"purl": "pkg:pypi/part@1.0", "depth": 0}, {"purl": "pkg:pypi/dep2@1.0", "depth": 1}],
+                "edges": [partial_edge],
+            },
+            {"root": "pkg:pypi/missing-nodes@1.0", "status": "ok", "edges": [leaked_edge]},
+            {"root": "pkg:pypi/null-nodes@1.0", "status": "ok", "nodes": None, "edges": [leaked_edge]},
+            {"root": "pkg:pypi/empty-nodes@1.0", "status": "ok", "nodes": [], "edges": [leaked_edge]},
+            {"root": "pkg:pypi/bad-nodes-type@1.0", "status": "ok", "nodes": "bad", "edges": [leaked_edge]},
+            {"root": "pkg:pypi/non-dict-node@1.0", "status": "ok", "nodes": [None], "edges": [leaked_edge]},
+            {"root": "pkg:pypi/no-purl-node@1.0", "status": "ok", "nodes": [{"depth": 0}], "edges": [leaked_edge]},
+            {"root": "pkg:pypi/blank-purl@1.0", "status": "ok", "nodes": [{"purl": "  ", "depth": 0}], "edges": [leaked_edge]},
+            {"root": "pkg:pypi/no-depth@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/no-depth@1.0"}], "edges": [leaked_edge]},
+            {"root": "pkg:pypi/bool-depth@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/bool-depth@1.0", "depth": True}], "edges": [leaked_edge]},
+            {"root": "pkg:pypi/str-depth@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/str-depth@1.0", "depth": "1"}], "edges": [leaked_edge]},
+            {"root": "pkg:pypi/neg-depth@1.0", "status": "ok", "nodes": [{"purl": "pkg:pypi/neg-depth@1.0", "depth": -1}], "edges": [leaked_edge]},
+            {
+                "root": "pkg:npm/jsonstream@1.0.0",
+                "status": "ok",
+                "nodes": [
+                    {"purl": "pkg:npm/JSONStream@1.0.0", "depth": 0},
+                    {"purl": "pkg:npm/jsonstream@1.0.0", "depth": 1},
+                ],
+                "edges": [leaked_edge],
+            },
+        ]
+        self.assertEqual(
+            guac.usable_project_edges(projects),
+            {(valid_edge["from"], valid_edge["to"]), (partial_edge["from"], partial_edge["to"])},
+        )
+        cdx = guac.joined_sbom({"projects": projects, "packages": {}}, {})
+        self.assertEqual(
+            cdx["dependencies"],
+            [
+                {"ref": "pkg:pypi/good@1.0", "dependsOn": ["pkg:pypi/dep@1.0"]},
+                {"ref": "pkg:pypi/part@1.0", "dependsOn": ["pkg:pypi/dep2@1.0"]},
+            ],
         )
 
 

@@ -1,0 +1,18 @@
+Inherited supply chain risk — integration pilot
+
+Collected: 2026-12-05T05:05:25.447969Z
+Convenience sample; no ecosystem prevalence or maintainer ranking is estimated.
+Root and dependency scores are current repository practices, not release-time scores.
+OSV matches are public advisory matches, not evidence of exploitability.
+
+Root | Graph status | Repo score | Dependencies (direct/transitive) | Low scores | OSV matches | Unknown scores/OSV
+pkg:pypi/flask@3.1.3 | ok | 7.1 | 6 (6/0) | 0 | 0 | 4/0
+pkg:pypi/requests@2.34.2 | ok | 7.7 | 4 (4/0) | 0 | 0 | 0/0
+pkg:npm/express@5.3.0 | ok | 8.9 | 67 (28/39) | 20 | 0 | 17/0
+
+Coverage: {"artifact_status": {"ok": 80}, "graph_status": {"ok": 3}, "mapping_status": {"mapped": 80}, "package_versions": 80, "projects": 3, "syft_not_evaluated": 0, "syft_observed": 80, "syft_unobserved": 0, "unavailable_dependency_graphs": 0}
+
+A missing score or unavailable dependency graph is unknown, never zero. OSV errors and truncated responses are unknown, never clean.
+Dependency depth is the shortest path in the observed deps.dev graph; build/dev/platform coverage is not assumed.
+The Syft inventory is an independent scan of published distribution metadata, not a complete runtime SBOM.
+See analysis.json for check denominators, shared package versions and threshold sensitivity.

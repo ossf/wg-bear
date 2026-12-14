@@ -1,0 +1,4 @@
+{
+  "purpose": "Positive OSV integration control only. Deliberately old release; excluded from the study sample and all study summaries.",
+  "projects": [{"system": "PYPI", "name": "requests", "version": "2.19.1"}]
+}

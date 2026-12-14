@@ -27,11 +27,11 @@ outputs is claimed to be a complete installed-runtime SBOM.
 
 ## Requirements and cross-platform execution
 
-- **Python:** Python **3.11 or newer**; zero third-party Python dependencies (standard library only). Tested on **Windows, Linux, and macOS**.
+- **Python:** Targets Python **3.11 or newer**; zero third-party Python dependencies (standard library only). The latest **152-test offline suite** passed on **Windows using Python 3.13.7** (with Python 3.11 AST syntax parsing passing); Python **3.11** runtime, **Linux**, and **macOS** execution have not yet been re-verified against the current commit.
 - **Deterministic text and paths:** All JSON manifests, analysis outputs, text reports, and GUAC logs read and write explicit **UTF-8** with normalized **LF (`\n`)** line endings and handle Unicode/space paths cleanly via `pathlib.Path` (`resolve_executable()` resolves both `/` and `\` binary paths). Subprocess outputs use explicit UTF-8 decoding with replacement for invalid terminal bytes.
-- [Syft](https://github.com/anchore/syft), tested with **v1.57.2** (required only for live `collect`).
+- [Syft](https://github.com/anchore/syft): historical live captured integration baseline used **v1.57.2** on **December 5, 2026** (required only for live `collect`; current-branch tests exercise mocked/offline Syft outputs).
 - For graph ingestion, `guacone` and `guacgql` from
-  [GUAC](https://github.com/guacsec/guac), tested with **v1.1.0** (required only for live `guac.py` runs; unit tests mock both offline).
+  [GUAC](https://github.com/guacsec/guac): historical live captured integration baseline used **v1.1.0** on **December 5, 2026** (required only for live `guac.py` runs; current-branch integration tests mock both offline).
 - Network access to `api.deps.dev`, `api.securityscorecards.dev`, `api.osv.dev`, `pypi.org`,
   `files.pythonhosted.org`, and `registry.npmjs.org` is required **only** during live `collect`. Analysis, export, integrity verification, and the full unit-test suite run completely offline.
 
@@ -44,7 +44,7 @@ is required by the collector, analyzer, or tests. Binary installation is intenti
 ### Offline commands (no network or external binaries required)
 
 ```sh
-# Run the complete offline regression test suite (Windows/Linux/macOS; Python 3.11+)
+# Run the complete offline regression test suite (Python 3.11+; latest run verified on Windows Python 3.13.7)
 python3 -m unittest discover -s research/inherited-risk -p 'test_*.py' -v
 
 # Replay offline analysis on a copy of the checked-in example run
@@ -218,7 +218,7 @@ The offline regression suite currently contains **152 tests** across [`test_pilo
 - Bounded OSV `/v1/querybatch` pagination with token-cycle guards and first-seen per-advisory provenance (Phase 3);
 - Imported dataset graph validation, cycle/shortest-path calculation, and denominator isolation (Phases 4a & 13);
 - Controlled Scorecard canonical repository normalization, mismatch rejection, and non-overwriting retries (Phase 5);
-- Cross-platform UTF-8/LF encoding, Unicode/space paths, and subprocess encoding across Windows, Linux, and macOS (Phase 6);
+- Cross-platform UTF-8/LF encoding, Unicode/space paths, and subprocess encoding verified on Windows Python 3.13.7 with path/subprocess safeguards targeting Windows, Linux, and macOS (Phase 6; Linux/macOS runtime not yet re-verified on the current commit);
 - Chunked SHA-512 artifact integrity manifests and tampered/truncated/malformed failure detection (Phase 7);
 - Bounded static PyPI wheel `METADATA` inspection without code execution (Phase 8);
 - HTTP cache key isolation, stale/error cache handling, redirect scheme/loopback guards, and bounded retries (Phase 9);

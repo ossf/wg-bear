@@ -1812,6 +1812,15 @@ class GuacDatasetAndSbomRobustness(unittest.TestCase):
                 ],
                 "edges": [leaked_edge],
             },
+            {
+                "root": "pkg:pypi/typing-extensions@4.12.2",
+                "status": "ok",
+                "nodes": [
+                    {"purl": "pkg:pypi/Typing_Extensions@4.12.2", "depth": 0},
+                    {"purl": "pkg:pypi/typing-extensions@4.12.2", "depth": 1},
+                ],
+                "edges": [leaked_edge],
+            },
         ]
         self.assertEqual(
             guac.usable_project_edges(projects),

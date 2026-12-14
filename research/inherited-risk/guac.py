@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 
 from pilot import (
     VERSION,
+    analysis_purl,
     canonical_name,
     canonical_syft_purl,
     deduplicate_project_graphs,
@@ -70,7 +71,7 @@ def _valid_graph_nodes(nodes):
         depth = node["depth"]
         if depth is not None and (type(depth) is not int or depth < 0):
             return False
-        canon = canonical_syft_purl(node_purl)
+        canon = analysis_purl(node_purl)
         if canon in seen_purls:
             return False
         seen_purls.add(canon)

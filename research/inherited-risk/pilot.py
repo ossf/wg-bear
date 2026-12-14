@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from email.parser import BytesParser
 import hashlib
 import hmac
+import http.client
 import io
 import ipaddress
 import json
@@ -17,13 +18,14 @@ import math
 from pathlib import Path
 import re
 import socket
+import ssl
 import subprocess
 import sys
 import tarfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener, getproxies, urlopen
+from urllib.request import HTTPHandler, HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener, getproxies, urlopen
 import zipfile
 
 _STDLIB_URLOPEN = urlopen
@@ -659,6 +661,10 @@ _COLLECTION_ALLOWED_HOSTS = frozenset({
 })
 
 
+class _UnsafeDestinationError(ValueError):
+    """Raised when a connection-time destination IP violates SSRF policy."""
+
+
 def _is_blocked_ip(ip_obj):
     """Return True if an IPv4/IPv6 address (including IPv4-mapped IPv6) is non-public/unsafe."""
     if getattr(ip_obj, "ipv4_mapped", None) is not None:
@@ -675,31 +681,31 @@ def _is_blocked_ip(ip_obj):
     )
 
 
-def validate_http_url(url, *, require_https=True, allowed_hosts=None, check_dns=True):
-    """Validate URL syntax, scheme, host allowlist, literal IP ranges, and resolved DNS destinations."""
+def _validate_http_url_with_ips(url, *, require_https=True, allowed_hosts=None, check_dns=True):
+    """Validate URL policy and return (url, pinned_ips, error_reason) for connection-time pinning."""
     if not isinstance(url, str) or not url or any(ch.isspace() or ord(ch) < 32 for ch in url):
-        return None, "Malformed URL or control/whitespace characters"
+        return None, None, "Malformed URL or control/whitespace characters"
     try:
         parts = urlsplit(url)
         port = parts.port
     except ValueError:
-        return None, f"Malformed URL port or authority: {url}"
+        return None, None, f"Malformed URL port or authority: {url}"
     scheme = parts.scheme.lower()
     if require_https and scheme != "https":
-        return None, f"Blocked non-HTTPS URL scheme: {url}"
+        return None, None, f"Blocked non-HTTPS URL scheme: {url}"
     if scheme not in ("http", "https"):
-        return None, f"Unsupported URL scheme: {url}"
+        return None, None, f"Unsupported URL scheme: {url}"
     if parts.username is not None or parts.password is not None:
-        return None, f"URL userinfo is not permitted: {url}"
+        return None, None, f"URL userinfo is not permitted: {url}"
     if port is not None:
-        return None, f"Explicit URL port is not permitted: {url}"
+        return None, None, f"Explicit URL port is not permitted: {url}"
     if parts.fragment:
-        return None, f"URL fragment is not permitted: {url}"
+        return None, None, f"URL fragment is not permitted: {url}"
 
     raw_host = parts.hostname or ""
     host = raw_host.rstrip(".").lower()
     if not host:
-        return None, f"URL missing valid hostname: {url}"
+        return None, None, f"URL missing valid hostname: {url}"
 
     ip_literal = None
     try:
@@ -709,7 +715,8 @@ def validate_http_url(url, *, require_https=True, allowed_hosts=None, check_dns=
 
     if ip_literal is not None:
         if _is_blocked_ip(ip_literal):
-            return None, f"Blocked non-public IP literal destination: {host}"
+            return None, None, f"Blocked non-public IP literal destination: {host}"
+        pinned_ips = [str(ip_literal)]
     else:
         if (
             host == "localhost"
@@ -718,18 +725,20 @@ def validate_http_url(url, *, require_https=True, allowed_hosts=None, check_dns=
             or host.endswith(".internal")
             or "." not in host
         ):
-            return None, f"Blocked local or internal hostname: {host}"
+            return None, None, f"Blocked local or internal hostname: {host}"
+        pinned_ips = None
 
     if allowed_hosts is not None:
         normalized_allowed = {h.rstrip(".").lower() for h in allowed_hosts}
         if host not in normalized_allowed:
-            return None, f"Target host not in allowlist: {host}"
+            return None, None, f"Target host not in allowlist: {host}"
 
     if check_dns and ip_literal is None and not getproxies():
         try:
             infos = socket.getaddrinfo(host, 443 if scheme == "https" else 80, type=socket.SOCK_STREAM)
         except OSError:
             infos = []
+        validated_ips = []
         for _, _, _, _, sockaddr in infos:
             addr = sockaddr[0].split("%", 1)[0]
             try:
@@ -737,25 +746,160 @@ def validate_http_url(url, *, require_https=True, allowed_hosts=None, check_dns=
             except ValueError:
                 continue
             if _is_blocked_ip(resolved_ip):
-                return None, f"Blocked destination hostname resolving to non-public IP: {host}"
-    return url, None
+                return None, None, f"Blocked destination hostname resolving to non-public IP: {host}"
+            norm_addr = str(resolved_ip)
+            if norm_addr not in validated_ips:
+                validated_ips.append(norm_addr)
+        if validated_ips:
+            pinned_ips = validated_ips
+    return url, pinned_ips, None
 
 
-def _validate_redirect(current_url, location, *, require_https=True, allowed_hosts=None, check_dns=True):
-    """Resolve and validate redirect target against the centralized destination policy."""
+def validate_http_url(url, *, require_https=True, allowed_hosts=None, check_dns=True):
+    """Validate URL syntax, scheme, host allowlist, literal IP ranges, and resolved DNS destinations."""
+    valid_url, _, err = _validate_http_url_with_ips(
+        url,
+        require_https=require_https,
+        allowed_hosts=allowed_hosts,
+        check_dns=check_dns,
+    )
+    return valid_url, err
+
+
+def _pinned_create_connection(pinned_ips=None, *, check_dns=True):
+    """Return a socket-creation callable that connects strictly to validated numeric IPs without re-resolving DNS."""
+    def create_conn(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
+        host, port = address
+        clean_host = (host or "").rstrip(".").lower()
+        ips_to_try = list(pinned_ips) if pinned_ips else None
+        if not ips_to_try:
+            try:
+                lit = ipaddress.ip_address(clean_host.split("%", 1)[0])
+                ips_to_try = [str(lit)]
+            except ValueError:
+                infos = socket.getaddrinfo(clean_host, port, 0, socket.SOCK_STREAM)
+                ips_to_try = []
+                for _, _, _, _, sa in infos:
+                    ip_str = sa[0].split("%", 1)[0]
+                    if ip_str not in ips_to_try:
+                        ips_to_try.append(ip_str)
+        if not ips_to_try:
+            raise OSError(f"No valid address resolved for {host}")
+
+        # Verify every candidate address against IP policy right before TCP connect.
+        sockaddrs = []
+        for ip_str in ips_to_try:
+            try:
+                ip_obj = ipaddress.ip_address(ip_str)
+            except ValueError as exc:
+                raise _UnsafeDestinationError(f"Invalid resolved IP address for {host}: {ip_str}") from exc
+            if check_dns and _is_blocked_ip(ip_obj):
+                raise _UnsafeDestinationError(f"Blocked non-public destination IP {ip_str} for {host}")
+            resolved = socket.getaddrinfo(ip_str, port, 0, socket.SOCK_STREAM, 0, socket.AI_NUMERICHOST)
+            sockaddrs.extend(resolved)
+
+        last_err = None
+        for af, socktype, proto, _, sa in sockaddrs:
+            sock = None
+            try:
+                sock = socket.socket(af, socktype, proto)
+                if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                    sock.settimeout(timeout)
+                if source_address:
+                    sock.bind(source_address)
+                sock.connect(sa)
+                return sock
+            except OSError as exc:
+                last_err = exc
+                if sock is not None:
+                    sock.close()
+        if last_err is not None:
+            raise last_err
+        raise OSError(f"Failed connecting to {host}")
+
+    return create_conn
+
+
+def _build_pinned_opener(pinned_ips=None, *, check_dns=True):
+    """Build a non-redirecting urllib opener pinning TCP sockets to validated IPs while preserving TLS SNI/cert verification."""
+    connector = _pinned_create_connection(pinned_ips, check_dns=check_dns)
+
+    class _PinnedHTTPConnection(http.client.HTTPConnection):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._create_connection = connector
+
+    class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._create_connection = connector
+
+    class _PinnedHTTPHandler(HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(_PinnedHTTPConnection, req)
+
+    class _PinnedHTTPSHandler(HTTPSHandler):
+        def __init__(self):
+            super().__init__(context=ssl.create_default_context())
+
+        def https_open(self, req):
+            return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
+
+    return build_opener(_NoRedirectHandler, ProxyHandler({}), _PinnedHTTPHandler, _PinnedHTTPSHandler)
+
+
+_SENSITIVE_REDIRECT_HEADERS = frozenset({"authorization", "proxy-authorization", "cookie"})
+
+
+def _normalized_origin(url):
+    """Return normalized (scheme, host, effective_port) origin tuple for HTTP(S) URLs."""
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").rstrip(".").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        port = None
+    if port is None:
+        port = 443 if scheme == "https" else (80 if scheme == "http" else None)
+    return scheme, host, port
+
+
+def _strip_sensitive_cross_origin_headers(headers, current_url, target_url):
+    """Strip sensitive auth/cookie headers case-insensitively when redirecting across normalized origins."""
+    if _normalized_origin(current_url) == _normalized_origin(target_url):
+        return
+    for name in [key for key in headers if key.lower() in _SENSITIVE_REDIRECT_HEADERS]:
+        headers.pop(name, None)
+
+
+def _validate_redirect_with_ips(current_url, location, *, require_https=True, allowed_hosts=None, check_dns=True):
+    """Resolve and validate redirect target, returning (target_url, pinned_ips, err)."""
     if not isinstance(location, str) or not location.strip():
-        return None, "Redirect missing Location header"
+        return None, None, "Redirect missing Location header"
     target = urljoin(current_url, location.strip())
     src_scheme = urlsplit(current_url).scheme.lower()
     dst_scheme = urlsplit(target).scheme.lower()
     if src_scheme == "https" and dst_scheme != "https":
-        return None, f"Blocked HTTPS protocol downgrade redirect: {target}"
-    return validate_http_url(
+        return None, None, f"Blocked HTTPS protocol downgrade redirect: {target}"
+    return _validate_http_url_with_ips(
         target,
         require_https=require_https,
         allowed_hosts=allowed_hosts,
         check_dns=check_dns,
     )
+
+
+def _validate_redirect(current_url, location, *, require_https=True, allowed_hosts=None, check_dns=True):
+    """Resolve and validate redirect target against the centralized destination policy."""
+    target, _, err = _validate_redirect_with_ips(
+        current_url,
+        location,
+        require_https=require_https,
+        allowed_hosts=allowed_hosts,
+        check_dns=check_dns,
+    )
+    return target, err
 
 
 def _retry_after_seconds(headers, default_delay, max_delay=10.0):
@@ -848,10 +992,55 @@ class HTTP:
             return None, None, "cache_checksum_mismatch"
         return data, meta, None
 
-    def _open_once(self, req):
+    def _validate_cached_security_policy(self, url, meta):
+        """Re-validate cached URL, final_url, and every intermediate redirect_chain hop against active HTTP policy."""
+        _, url_err = validate_http_url(
+            url,
+            require_https=self.require_https,
+            allowed_hosts=self.allowed_hosts,
+            check_dns=False,
+        )
+        if url_err is not None:
+            return url_err
+        if "final_url" not in meta or not isinstance(meta["final_url"], str) or not meta["final_url"].strip():
+            return "malformed_cache_final_url"
+        cached_final = meta["final_url"]
+        if "redirect_chain" not in meta or not isinstance(meta["redirect_chain"], list):
+            return "malformed_cache_redirect_chain"
+        chain = meta["redirect_chain"]
+        if not chain:
+            if cached_final != url:
+                return "malformed_cache_redirect_chain"
+            return None
+        prev_url = url
+        for hop_entry in chain:
+            if not isinstance(hop_entry, dict):
+                return "malformed_cache_redirect_chain"
+            if "from" in hop_entry and hop_entry["from"] != prev_url:
+                return "malformed_cache_redirect_chain"
+            hop_to = hop_entry.get("to")
+            if not isinstance(hop_to, str) or not hop_to.strip():
+                return "malformed_cache_redirect_chain"
+            resolved_hop, redir_err = _validate_redirect(
+                prev_url,
+                hop_to,
+                require_https=self.require_https,
+                allowed_hosts=self.allowed_redirect_hosts,
+                check_dns=False,
+            )
+            if redir_err is not None:
+                return redir_err
+            prev_url = resolved_hop
+        if cached_final != prev_url:
+            return "malformed_cache_redirect_chain"
+        return None
+
+    def _open_once(self, req, *, pinned_ips=None):
         if urlopen is not _STDLIB_URLOPEN:
             return urlopen(req, timeout=self.timeout)
-        return _NO_REDIRECT_OPENER.open(req, timeout=self.timeout)
+        if getproxies():
+            return _NO_REDIRECT_OPENER.open(req, timeout=self.timeout)
+        return _build_pinned_opener(pinned_ips, check_dns=self.check_dns).open(req, timeout=self.timeout)
 
     def fetch(self, url, payload=None, *, headers=None):
         body = None if payload is None else json.dumps(payload, sort_keys=True).encode("utf-8")
@@ -889,7 +1078,19 @@ class HTTP:
                 age = self._age_seconds(meta.get("collected_at"))
                 stale = self.max_cache_age is not None and (age is None or age > self.max_cache_age)
                 errored = meta.get("error") is not None
-                if (self.allow_cached_errors or not errored) and not stale:
+                policy_err = self._validate_cached_security_policy(url, meta)
+                if policy_err is not None:
+                    self.cache_events.append({
+                        "url": url,
+                        "cache_key": active_meta_path.stem,
+                        "cached": False,
+                        "cache_rejected_reason": policy_err,
+                        "age_seconds": age,
+                        "status": None,
+                        "error": policy_err,
+                        "failure_kind": "cache_policy_rejected",
+                    })
+                elif (self.allow_cached_errors or not errored) and not stale:
                     self.cache_events.append({
                         "url": url,
                         "cache_key": active_meta_path.stem,
@@ -901,7 +1102,7 @@ class HTTP:
                     })
                     return data, meta
 
-        valid_initial, url_err = validate_http_url(
+        valid_initial, initial_pinned_ips, url_err = _validate_http_url_with_ips(
             url,
             require_https=self.require_https,
             allowed_hosts=self.allowed_hosts,
@@ -944,6 +1145,7 @@ class HTTP:
         for attempt in range(self.max_retries):
             attempts = attempt + 1
             current_url = url
+            current_pinned_ips = initial_pinned_ips
             current_method = method
             current_body = body
             current_headers = dict(req_headers)
@@ -954,11 +1156,11 @@ class HTTP:
                 for hop in range(self.max_redirects + 1):
                     req = Request(current_url, data=current_body, headers=current_headers, method=current_method)
                     try:
-                        with self._open_once(req) as response:
+                        with self._open_once(req, pinned_ips=current_pinned_ips) as response:
                             resp_status = getattr(response, "status", 200)
                             if resp_status in _REDIRECT_STATUSES:
                                 resp_headers = getattr(response, "headers", {})
-                                target, redir_err = _validate_redirect(
+                                target, target_pinned_ips, redir_err = _validate_redirect_with_ips(
                                     current_url,
                                     resp_headers.get("Location") if hasattr(resp_headers, "get") else None,
                                     require_https=self.require_https,
@@ -978,7 +1180,9 @@ class HTTP:
                                     current_method = "GET"
                                     current_body = None
                                     current_headers.pop("Content-Type", None)
+                                _strip_sensitive_cross_origin_headers(current_headers, current_url, target)
                                 current_url = target
+                                current_pinned_ips = target_pinned_ips
                                 continue
                             status = resp_status
                             final_url = current_url
@@ -987,7 +1191,7 @@ class HTTP:
                             break
                     except HTTPError as exc:
                         if exc.code in _REDIRECT_STATUSES:
-                            target, redir_err = _validate_redirect(
+                            target, target_pinned_ips, redir_err = _validate_redirect_with_ips(
                                 current_url,
                                 exc.headers.get("Location") if exc.headers is not None else None,
                                 require_https=self.require_https,
@@ -1007,7 +1211,9 @@ class HTTP:
                                 current_method = "GET"
                                 current_body = None
                                 current_headers.pop("Content-Type", None)
+                            _strip_sensitive_cross_origin_headers(current_headers, current_url, target)
                             current_url = target
+                            current_pinned_ips = target_pinned_ips
                             continue
                         status = exc.code
                         final_url = current_url
@@ -1027,6 +1233,13 @@ class HTTP:
                         else:
                             failure_kind = "client_error"
                         break
+            except _UnsafeDestinationError as exc:
+                status = None
+                error = str(exc)
+                failure_kind = "unsafe_redirect" if redirect_chain else "unsafe_url"
+                data = b""
+                final_url = current_url
+                should_retry = False
             except ValueError as exc:
                 status, error, failure_kind, data = None, str(exc), "oversized_response", b""
                 final_url = current_url

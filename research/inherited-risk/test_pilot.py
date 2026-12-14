@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline regression cases for mistakes that would change research conclusions."""
+import ast
 import copy
 import hashlib
 import io
@@ -2986,6 +2987,25 @@ class PyPIWheelMetadata(unittest.TestCase):
             res_bad_fmt = pilot.artifact_metadata(FakeWheelHTTP(bad_fmt_reg, (wheel_bytes, ev_ok)), pkg_key, dst)
             self.assertEqual(res_bad_fmt["status"], "unsupported_format")
 
+    def test_inspect_pypi_wheel_metadata_remains_isolated_from_http_exception_handlers(self):
+        tree = ast.parse(Path(pilot.__file__).read_text(encoding="utf-8"))
+        wheel_fn = next(
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "inspect_pypi_wheel_metadata"
+        )
+        names_in_wheel = {
+            getattr(node, "id", None) or getattr(node, "type", None)
+            for node in ast.walk(wheel_fn)
+            if isinstance(node, ast.Name)
+        }
+        for forbidden in ("_UnsafeDestinationError", "redirect_chain", "current_url", "should_retry"):
+            self.assertNotIn(forbidden, names_in_wheel)
+
+        # Traversal in a wheel still resolves cleanly to unsafe_archive_path (never NameError).
+        traversal = self._build_wheel([("../evil.dist-info/METADATA", b"Name: evil\nVersion: 1.0\n")])
+        res = pilot.inspect_pypi_wheel_metadata(traversal)
+        self.assertEqual(res["status"], "unsafe_archive_path")
+
 
 class HTTPReliability(unittest.TestCase):
     def _stream_response(self, status, body=b"", headers=None):
@@ -3018,12 +3038,21 @@ class HTTPReliability(unittest.TestCase):
             self.assertEqual(client.cache_events[-1]["cached"], True)
             self.assertIsNotNone(client.cache_events[-1]["age_seconds"])
 
-            # Stale cache re-fetches when max_cache_age=0.
+            # Stale cache re-fetches when max_cache_age=0; failed refresh must NOT fall back to stale 200 OK.
             stale_client = pilot.HTTP(tmp, max_cache_age=-1)
             with patch.object(pilot, "urlopen", side_effect=fake_urlopen):
                 stale_client.json("https://api.example.test/pkg/1.0.0")
             self.assertEqual(len(calls), 4)
             self.assertFalse(stale_client.cache_events[-1]["cached"])
+
+            def fail_refresh(req, timeout=30):
+                raise pilot.HTTPError(req.full_url, 503, "down", {}, io.BytesIO(b"down"))
+
+            with patch.object(pilot, "urlopen", side_effect=fail_refresh):
+                failed_refresh = pilot.HTTP(tmp, max_retries=1, max_cache_age=-1, allow_cached_errors=False).json("https://api.example.test/pkg/1.0.0")
+            self.assertEqual(failed_refresh["status"], "error")
+            self.assertEqual(failed_refresh["failure_kind"], "unavailable")
+            self.assertIsNone(failed_refresh["data"])
 
         # Failed cached entry is never treated as success and is re-fetched when allow_cached_errors=False.
         with tempfile.TemporaryDirectory() as tmp:
@@ -3259,6 +3288,307 @@ class HTTPReliability(unittest.TestCase):
                 self.assertEqual(res["data"], {"fresh": idx})
                 self.assertTrue(any(ev.get("failure_kind") == "cache_validation_error" for ev in client.cache_events))
                 client.cache_events.clear()
+
+    def test_connection_time_ip_pinning_prevents_dns_rebinding_preserves_tls_and_enforces_cache_policy(self):
+        # 1) DNS rebinding between validate_http_url and socket connect cannot hit a private/metadata IP.
+        connected_endpoints = []
+        tls_calls = []
+
+        class DummySocket:
+            def __init__(self, af, socktype, proto):
+                self.af = af
+                self.socktype = socktype
+                self.proto = proto
+                self.closed = False
+
+            def settimeout(self, t):
+                self.timeout = t
+
+            def setsockopt(self, *args):
+                pass
+
+            def bind(self, src):
+                pass
+
+            def connect(self, sa):
+                connected_endpoints.append(sa)
+
+            def sendall(self, data):
+                pass
+
+            def makefile(self, *args, **kwargs):
+                return io.BytesIO(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{\"ok\": 1}\n")
+
+            def close(self):
+                self.closed = True
+
+        def fake_getaddrinfo(host, port, family=0, type=0, proto=0, flags=0):
+            if flags & pilot.socket.AI_NUMERICHOST:
+                # Only numeric literal lookup should occur at connect time.
+                return [(pilot.socket.AF_INET, pilot.socket.SOCK_STREAM, 6, "", (host, int(port)))]
+            # Rebinding check: direct hostname lookup must NEVER happen during connect when pinned_ips are supplied.
+            raise AssertionError(f"Unexpected non-numeric DNS resolution during pinned connect for {host}")
+
+        def fake_wrap(ctx, sock, server_hostname=None, **kwargs):
+            tls_calls.append({
+                "server_hostname": server_hostname,
+                "check_hostname": ctx.check_hostname,
+                "verify_mode": ctx.verify_mode,
+            })
+            return sock
+
+        with patch.object(pilot.socket, "getaddrinfo", side_effect=fake_getaddrinfo), \
+             patch.object(pilot.socket, "socket", side_effect=lambda af, st, pr: DummySocket(af, st, pr)), \
+             patch.object(pilot.ssl.SSLContext, "wrap_socket", new=fake_wrap), \
+             patch.object(pilot, "getproxies", return_value={}):
+            opener = pilot._build_pinned_opener(pinned_ips=["93.184.216.34"], check_dns=True)
+            req = pilot.Request("https://api.example.test/pinned", method="GET")
+            with opener.open(req, timeout=10) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.read(), b"{\"ok\": 1}\n")
+
+        self.assertEqual(connected_endpoints, [("93.184.216.34", 443)])
+        self.assertEqual(len(tls_calls), 1)
+        self.assertEqual(tls_calls[0]["server_hostname"], "api.example.test")
+        self.assertTrue(tls_calls[0]["check_hostname"])
+        self.assertEqual(tls_calls[0]["verify_mode"], pilot.ssl.CERT_REQUIRED)
+
+        # 2) Fallback connection-time resolution blocks DNS rebinding to metadata/loopback IP before socket connect.
+        with patch.object(
+            pilot.socket,
+            "getaddrinfo",
+            return_value=[(pilot.socket.AF_INET, pilot.socket.SOCK_STREAM, 6, "", ("169.254.169.254", 443))],
+        ), patch.object(pilot.socket, "socket", side_effect=AssertionError("must never open socket to blocked IP")):
+            connector = pilot._pinned_create_connection(pinned_ips=None, check_dns=True)
+            with self.assertRaises(pilot._UnsafeDestinationError):
+                connector(("rebind.example.test", 443))
+
+        # 3) HTTP.fetch catches _UnsafeDestinationError as unsafe_url / unsafe_redirect without retrying.
+        with tempfile.TemporaryDirectory() as tmp:
+            client = pilot.HTTP(tmp, max_retries=3)
+            with patch.object(pilot, "_validate_http_url_with_ips", return_value=("https://rebind.example.test/x", None, None)), \
+                 patch.object(client, "_open_once", side_effect=pilot._UnsafeDestinationError("Blocked non-public destination IP 127.0.0.1")):
+                res_rebind = client.json("https://rebind.example.test/x")
+            self.assertEqual(res_rebind["status"], "error")
+            self.assertEqual(res_rebind["failure_kind"], "unsafe_url")
+            self.assertEqual(res_rebind["evidence"]["attempts"], 1)
+
+            # 4) Proxy environment delegates to _NO_REDIRECT_OPENER and skips local DNS check.
+            with patch.object(pilot, "getproxies", return_value={"https": "http://proxy.internal:8080"}), \
+                 patch.object(pilot.socket, "getaddrinfo", side_effect=AssertionError("must skip local DNS when proxy set")), \
+                 patch.object(pilot._NO_REDIRECT_OPENER, "open", return_value=self._stream_response(200, b'{"proxied": true}')):
+                proxy_res = client.json("https://api.example.test/via-proxy")
+            self.assertEqual(proxy_res["status"], "ok")
+            self.assertEqual(proxy_res["data"], {"proxied": True})
+
+        # 5) Stricter host allowlist rejects pre-cached entries for unapproved hosts or redirect destinations.
+        with tempfile.TemporaryDirectory() as tmp:
+            open_client = pilot.HTTP(tmp, max_retries=1)
+            with patch.object(pilot, "urlopen", return_value=self._stream_response(200, b'{"cached": true}')):
+                self.assertEqual(open_client.json("https://evil.example.org/data")["status"], "ok")
+
+            strict_client = pilot.HTTP(tmp, allowed_hosts=pilot._COLLECTION_ALLOWED_HOSTS, max_retries=1)
+            with patch.object(pilot, "urlopen", side_effect=AssertionError("must reject cached unapproved host")):
+                blocked_cache = strict_client.json("https://evil.example.org/data")
+            self.assertEqual(blocked_cache["status"], "error")
+            self.assertEqual(blocked_cache["failure_kind"], "unsafe_url")
+
+    def test_cross_origin_redirect_strips_sensitive_headers_case_insensitively(self):
+        # Direct helper checks across header casing variants, hostname casing, scheme, and effective ports.
+        sensitive_cases = [
+            "Authorization",
+            "authorization",
+            "AUTHORIZATION",
+            "Cookie",
+            "cookie",
+            "Proxy-Authorization",
+        ]
+        for hdr_name in sensitive_cases:
+            # Same-origin (hostname case normalized + implicit/explicit 443) preserves headers.
+            hdrs_same = {hdr_name: "secret-val", "Accept": "application/json", "X-Trace": "1"}
+            pilot._strip_sensitive_cross_origin_headers(hdrs_same, "https://API.Example.Test/a", "https://api.example.test:443/b")
+            self.assertIn(hdr_name, hdrs_same, f"same-origin stripped {hdr_name}")
+            self.assertEqual(hdrs_same["Accept"], "application/json")
+            self.assertEqual(hdrs_same["X-Trace"], "1")
+
+            # Cross-origin host strips sensitive header while keeping safe headers.
+            hdrs_host = {hdr_name: "secret-val", "Accept": "application/json", "X-Trace": "1"}
+            pilot._strip_sensitive_cross_origin_headers(hdrs_host, "https://api.example.test/a", "https://cdn.example.test/b")
+            self.assertNotIn(hdr_name, hdrs_host, f"cross-host leaked {hdr_name}")
+            self.assertEqual(hdrs_host["Accept"], "application/json")
+            self.assertEqual(hdrs_host["X-Trace"], "1")
+
+            # Cross-origin port strips sensitive header.
+            hdrs_port = {hdr_name: "secret-val", "Accept": "application/json"}
+            pilot._strip_sensitive_cross_origin_headers(hdrs_port, "https://api.example.test/a", "https://api.example.test:8443/b")
+            self.assertNotIn(hdr_name, hdrs_port, f"cross-port leaked {hdr_name}")
+
+            # Cross-origin scheme strips sensitive header.
+            hdrs_scheme = {hdr_name: "secret-val", "Accept": "application/json"}
+            pilot._strip_sensitive_cross_origin_headers(hdrs_scheme, "http://api.example.test/a", "https://api.example.test/b")
+            self.assertNotIn(hdr_name, hdrs_scheme, f"cross-scheme leaked {hdr_name}")
+
+        # End-to-end HTTP.fetch redirect trace verifies lowercase/mixed headers preserved same-origin and stripped cross-origin.
+        seen_requests = []
+
+        def fake_redirect_open(req, timeout=30):
+            hdr_lower = {k.lower(): v for k, v in req.header_items()}
+            seen_requests.append((req.full_url, hdr_lower))
+            if req.full_url == "https://api.example.test/start":
+                return self._stream_response(302, headers={"Location": "https://API.EXAMPLE.TEST/same"})
+            if req.full_url == "https://API.EXAMPLE.TEST/same":
+                return self._stream_response(302, headers={"Location": "https://other.example.test/final"})
+            return self._stream_response(200, b'{"ok": true}')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            client = pilot.HTTP(tmp, max_retries=1)
+            with patch.object(pilot, "urlopen", side_effect=fake_redirect_open):
+                res = client.json(
+                    "https://api.example.test/start",
+                    headers={"authorization": "Bearer topsecret", "Cookie": "sid=abc", "Proxy-Authorization": "Basic px", "X-Custom": "safe"},
+                )
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(len(seen_requests), 3)
+        self.assertEqual(seen_requests[0][1]["authorization"], "Bearer topsecret")
+        self.assertEqual(seen_requests[1][1]["authorization"], "Bearer topsecret")
+        self.assertEqual(seen_requests[1][1]["cookie"], "sid=abc")
+        self.assertNotIn("authorization", seen_requests[2][1])
+        self.assertNotIn("cookie", seen_requests[2][1])
+        self.assertNotIn("proxy-authorization", seen_requests[2][1])
+        self.assertEqual(seen_requests[2][1]["x-custom"], "safe")
+
+    def test_cached_redirect_chain_enforces_active_url_and_redirect_policies(self):
+        start_url = "https://api.deps.dev/start"
+        headers = {"User-Agent": f"bear-inherited-risk-pilot/{pilot.VERSION}", "Accept": "application/json"}
+
+        def write_cache_record(cache_dir, url, final_url, chain, body=b'{"cached": true}'):
+            helper = pilot.HTTP(cache_dir)
+            cache_key = helper._cache_key("GET", url, None, headers)
+            data_path = Path(cache_dir) / (cache_key + ".body")
+            data_path.write_bytes(body)
+            meta = {
+                "url": url,
+                "final_url": final_url,
+                "method": "GET",
+                "collected_at": pilot.now(),
+                "http_status": 200,
+                "error": None,
+                "failure_kind": None,
+                "attempts": 1,
+                "redirect_chain": chain,
+                "sha256": pilot.digest(body),
+                "response_file": data_path.name,
+            }
+            if final_url is None:
+                meta.pop("final_url")
+            if chain is None:
+                meta.pop("redirect_chain")
+            pilot.write_json(Path(cache_dir) / (cache_key + ".json"), meta)
+
+        # 1) Valid empty redirect chain and valid multi-hop redirect chain reuse cache cleanly offline.
+        with tempfile.TemporaryDirectory() as tmp:
+            write_cache_record(tmp, start_url, start_url, [])
+            strict = pilot.HTTP(tmp, allowed_hosts=pilot._COLLECTION_ALLOWED_HOSTS, max_retries=1)
+            with patch.object(pilot, "urlopen", side_effect=AssertionError("valid empty chain must hit cache")):
+                res_empty = strict.json(start_url)
+            self.assertEqual(res_empty["data"], {"cached": True})
+            self.assertTrue(strict.cache_events[-1]["cached"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            valid_chain = [
+                {"from": start_url, "to": "https://api.osv.dev/hop1", "status": 302},
+                {"from": "https://api.osv.dev/hop1", "to": "https://api.securityscorecards.dev/end", "status": 302},
+            ]
+            write_cache_record(tmp, start_url, "https://api.securityscorecards.dev/end", valid_chain)
+            strict = pilot.HTTP(tmp, allowed_hosts=pilot._COLLECTION_ALLOWED_HOSTS, max_retries=1)
+            with patch.object(pilot, "urlopen", side_effect=AssertionError("valid multi-hop chain must hit cache")):
+                res_multi = strict.json(start_url)
+            self.assertEqual(res_multi["data"], {"cached": True})
+            self.assertTrue(strict.cache_events[-1]["cached"])
+
+        # 2) Rejected cases: intermediate prohibited redirect, disallowed final_url, intermediate HTTP downgrade, and malformed/missing metadata.
+        bad_cache_cases = [
+            (
+                "prohibited_intermediate",
+                "https://api.deps.dev/end",
+                [
+                    {"from": start_url, "to": "https://evil.example.org/mid", "status": 302},
+                    {"from": "https://evil.example.org/mid", "to": "https://api.deps.dev/end", "status": 302},
+                ],
+                pilot._COLLECTION_ALLOWED_HOSTS,
+                pilot._COLLECTION_ALLOWED_HOSTS,
+            ),
+            (
+                "disallowed_final_url",
+                "https://evil.example.org/end",
+                [{"from": start_url, "to": "https://evil.example.org/end", "status": 302}],
+                pilot._COLLECTION_ALLOWED_HOSTS,
+                pilot._COLLECTION_ALLOWED_HOSTS,
+            ),
+            (
+                "intermediate_https_downgrade",
+                "https://api.deps.dev/end",
+                [
+                    {"from": start_url, "to": "http://api.osv.dev/downgrade", "status": 302},
+                    {"from": "http://api.osv.dev/downgrade", "to": "https://api.deps.dev/end", "status": 302},
+                ],
+                pilot._COLLECTION_ALLOWED_HOSTS,
+                pilot._COLLECTION_ALLOWED_HOSTS,
+            ),
+            ("missing_redirect_chain", start_url, None, pilot._COLLECTION_ALLOWED_HOSTS, pilot._COLLECTION_ALLOWED_HOSTS),
+            ("missing_final_url", None, [], pilot._COLLECTION_ALLOWED_HOSTS, pilot._COLLECTION_ALLOWED_HOSTS),
+            ("non_list_redirect_chain", start_url, "invalid", pilot._COLLECTION_ALLOWED_HOSTS, pilot._COLLECTION_ALLOWED_HOSTS),
+            ("non_dict_hop", start_url, ["bad"], pilot._COLLECTION_ALLOWED_HOSTS, pilot._COLLECTION_ALLOWED_HOSTS),
+            ("empty_chain_final_mismatch", "https://api.osv.dev/other", [], pilot._COLLECTION_ALLOWED_HOSTS, pilot._COLLECTION_ALLOWED_HOSTS),
+            ("broken_chain_from_mismatch", "https://api.osv.dev/end", [{"from": "https://wrong.example/a", "to": "https://api.osv.dev/end"}], pilot._COLLECTION_ALLOWED_HOSTS, pilot._COLLECTION_ALLOWED_HOSTS),
+            ("stricter_allowed_redirect_hosts", "https://api.osv.dev/end", [{"from": start_url, "to": "https://api.osv.dev/end", "status": 302}], {"api.deps.dev", "api.osv.dev"}, {"api.deps.dev"}),
+        ]
+        for label, bad_final, bad_chain, hosts, redir_hosts in bad_cache_cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                write_cache_record(tmp, start_url, bad_final, bad_chain)
+                strict = pilot.HTTP(tmp, allowed_hosts=hosts, allowed_redirect_hosts=redir_hosts, max_retries=1)
+                with patch.object(pilot, "urlopen", return_value=self._stream_response(200, b'{"fresh": true}')):
+                    res = strict.json(start_url)
+                self.assertEqual(res["data"], {"fresh": True}, label)
+                self.assertTrue(any(ev.get("failure_kind") == "cache_policy_rejected" for ev in strict.cache_events), label)
+
+        # 3) Entry cached under permissive client (unapproved redirect target) is rejected under stricter allowed_hosts AND stricter allowed_redirect_hosts.
+        with tempfile.TemporaryDirectory() as tmp:
+            permissive = pilot.HTTP(tmp, max_retries=1)
+            with patch.object(
+                pilot,
+                "urlopen",
+                side_effect=[
+                    self._stream_response(302, headers={"Location": "https://cdn.example.org/mid"}),
+                    self._stream_response(302, headers={"Location": "https://api.deps.dev/end"}),
+                    self._stream_response(200, b'{"permissive": true}'),
+                ],
+            ):
+                self.assertEqual(permissive.json(start_url)["data"], {"permissive": True})
+
+            stricter_hosts = pilot.HTTP(tmp, allowed_hosts=pilot._COLLECTION_ALLOWED_HOSTS, max_retries=1)
+            with patch.object(pilot, "urlopen", return_value=self._stream_response(200, b'{"strict_revalidated": true}')):
+                strict_res = stricter_hosts.json(start_url)
+            self.assertEqual(strict_res["data"], {"strict_revalidated": True})
+            self.assertTrue(any(ev.get("failure_kind") == "cache_policy_rejected" for ev in stricter_hosts.cache_events))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            perm_redir = pilot.HTTP(tmp, allowed_hosts={"api.deps.dev", "api.osv.dev"}, max_retries=1)
+            with patch.object(
+                pilot,
+                "urlopen",
+                side_effect=[
+                    self._stream_response(302, headers={"Location": "https://api.osv.dev/final"}),
+                    self._stream_response(200, b'{"from_osv": true}'),
+                ],
+            ):
+                self.assertEqual(perm_redir.json(start_url)["data"], {"from_osv": True})
+
+            strict_redir = pilot.HTTP(tmp, allowed_hosts={"api.deps.dev", "api.osv.dev"}, allowed_redirect_hosts={"api.deps.dev"}, max_retries=1)
+            with patch.object(pilot, "urlopen", return_value=self._stream_response(200, b'{"direct_deps_dev": true}')):
+                sr_res = strict_redir.json(start_url)
+            self.assertEqual(sr_res["data"], {"direct_deps_dev": True})
+            self.assertTrue(any(ev.get("failure_kind") == "cache_policy_rejected" for ev in strict_redir.cache_events))
 
 
 

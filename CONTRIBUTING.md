@@ -6,7 +6,7 @@ Welcome! We're excited that you're interested in contributing to the Belonging, 
 
 - **Public Calendar:** Stay informed about our meetings, events, and activities by checking our [public calendar](#https://calendar.google.com/calendar/u/0/r?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ).
 
-- **Slack Channel:** Join the conversation on our #wg-bear [OpenSSF Slack channel](#https://openssf.slack.com/join/shared_invite/zt-2sa4ub3pw-TKfiwHzTINSQY4ZSunhnSw#/shared-invite/email). This is the best place to ask questions, share ideas, and collaborate.
+- **Slack Channel:** Join the conversation in the #wg-bear channel through the [OpenSSF Slack workspace](https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U). If you need a workspace invitation, contact the group through the [BEAR mailing list](https://lists.openssf.org/g/openssf-wg-bear).
 
 ## How to Contribute
 
@@ -14,7 +14,7 @@ We value all contributions, from improving documentation to participating in dis
 
 ### 1. Participate in Discussions
 
-- Join our #wg-bear channel via the [OpenSSF Slack channel](#https://openssf.slack.com/join/shared_invite/zt-2sa4ub3pw-TKfiwHzTINSQY4ZSunhnSw#/shared-invite/email).
+- Join our #wg-bear channel via the [OpenSSF Slack workspace](https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U).
 
 - Attend working group meetings listed on the public calendar.
 

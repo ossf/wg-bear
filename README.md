@@ -46,6 +46,10 @@ Coming soon!
 To get an idea of our annual goals, our [roadmap](./Roadmap.md) covers
 quarterly focus areas and ongoing activities.
 
+### Community Resources
+
+* [Inclusive Maintainer Practices](./inclusive-maintainer-practices.md): An adaptable guide and set of reusable Markdown snippets to help maintainers of OpenSSF Technical Initiatives lower barriers to participation, support asynchronous collaboration, make outputs easier to adopt incrementally, and give constructive feedback.
+
 ### Get Involved
 
 Anyone is welcome to join our open discussions related to the group's mission and charter.

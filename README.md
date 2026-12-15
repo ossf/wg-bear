@@ -48,7 +48,7 @@ quarterly focus areas and ongoing activities.
 
 ### Community Resources
 
-* [Inclusive Maintainer Practices](./inclusive-maintainer-practices.md): An adaptable, practical guide to help maintainers of OpenSSF Technical Initiatives lower barriers to participation, support asynchronous collaboration, and provide constructive contributor feedback.
+* [Inclusive Maintainer Practices](./inclusive-maintainer-practices.md): An adaptable guide and set of reusable Markdown snippets to help maintainers of OpenSSF Technical Initiatives lower barriers to participation, support asynchronous collaboration, make outputs easier to adopt incrementally, and give constructive feedback.
 
 ### Get Involved
 

@@ -2,72 +2,93 @@
 
 # Inclusive Maintainer Practices: A Practical Guide for Building Welcoming and Sustainable Open-Source Communities
 
-> An adaptable, practical handbook created in support of [OpenSSF BEAR Working Group Issue #8](https://github.com/ossf/wg-bear/issues/8) to help maintainers of OpenSSF Technical Initiatives foster accessible, transparent, and sustainable contributor communities.
+> An adaptable, practical guide created in support of [OpenSSF BEAR Working Group Issue #8](https://github.com/ossf/wg-bear/issues/8) to help maintainers of OpenSSF Technical Initiatives (TIs) lower barriers to participation, support asynchronous contributors, and make project outputs easier to adopt.
 
-**Scope note:** This guide provides adaptable practices rather than a scoring system, ranking, or standalone compliance audit, and it complements existing project policies such as [CONTRIBUTING.md](./CONTRIBUTING.md), the [Code of Conduct](./code-of-conduct.md), the [Technical Charter](./CHARTER.md), and [SECURITY.md](./SECURITY.md). Any future decision to incorporate inclusive contribution guidelines into the OpenSSF project lifecycle process rests with the Technical Advisory Council (TAC) and relevant maintainers.
+---
+
+## Executive Summary
+
+- **What this guide is:** A practical, adaptable reference of day-to-day maintainer habits, shared label conventions, and reusable Markdown snippets for welcoming and retaining contributors.
+- **Who should use it:** Maintainers, Collaborators, Working Group and Special Interest Group (SIG) leads, and pull request reviewers across OpenSSF Technical Initiatives.
+- **Problems it addresses:** High barriers for newcomers navigating multiple Technical Initiatives and meetings; limited time or capacity for small, asynchronous contributions; and technical outputs that are hard for adopters to consume incrementally.
+- **How to use it:** Treat this guide as a modular menu rather than an all-or-nothing rulebook. Adopting even one practice—such as scoping smaller tasks, adding a standard "How to Contribute" section, or clarifying review labels—meaningfully lowers contributor friction.
+- **Scope and governance:** This guide carries no scoring, ranking, maturity model, or standalone certification. It complements existing project governance and contribution policies (such as repository `CONTRIBUTING.md`, Code of Conduct, `SECURITY.md`, and Technical Charter files) rather than replacing them. Any future decision to incorporate inclusive contribution guidelines into the formal OpenSSF project lifecycle process rests with the Technical Advisory Council (TAC) and relevant maintainers.
 
 ---
 
 ## Table of Contents
 
-1. [Introduction](#1-introduction)
-2. [Creating Inclusive Contribution Opportunities](#2-creating-inclusive-contribution-opportunities)
-3. [Supporting Asynchronous Participation](#3-supporting-asynchronous-participation)
-4. [Supporting First-Time Contributors](#4-supporting-first-time-contributors)
-5. [Constructive Pull Request Reviews](#5-constructive-pull-request-reviews)
-6. [Recognizing Different Types of Contributions](#6-recognizing-different-types-of-contributions)
-7. [Contributor Engagement and Retention](#7-contributor-engagement-and-retention)
-8. [Practical Maintainer Self-Assessment Checklist](#8-practical-maintainer-self-assessment-checklist)
-9. [Reusable Examples and Templates](#9-reusable-examples-and-templates)
-10. [Further Resources](#10-further-resources)
+- [Executive Summary](#executive-summary)
+- [1. Introduction](#1-introduction)
+- [2. Creating Inclusive Contribution Opportunities](#2-creating-inclusive-contribution-opportunities)
+  - [2.1 Writing Clear Issues](#21-writing-clear-issues)
+  - [2.2 Defining Appropriate Scope](#22-defining-appropriate-scope)
+  - [2.3 Suggested Contribution Labels and Task Types](#23-suggested-contribution-labels-and-task-types)
+  - [2.4 Maintaining Beginner-Friendly Issues](#24-maintaining-beginner-friendly-issues)
+  - [2.5 Helping Newcomers Choose a Technical Initiative and Initial Task](#25-helping-newcomers-choose-a-technical-initiative-and-initial-task)
+  - [2.6 Making Technical Initiative Outputs Easier to Adopt Incrementally](#26-making-technical-initiative-outputs-easier-to-adopt-incrementally)
+- [3. Supporting Asynchronous Participation](#3-supporting-asynchronous-participation)
+  - [3.1 Meeting Accessibility](#31-meeting-accessibility)
+  - [3.2 Asynchronous Discussions](#32-asynchronous-discussions)
+  - [3.3 Decision Transparency](#33-decision-transparency)
+  - [3.4 Response Expectations](#34-response-expectations)
+- [4. Supporting First-Time Contributors](#4-supporting-first-time-contributors)
+  - [4.1 Welcoming Contributions and Workflow Context](#41-welcoming-contributions-and-workflow-context)
+  - [4.2 Providing Guidance](#42-providing-guidance)
+  - [4.3 Communicating Next Steps](#43-communicating-next-steps)
+  - [4.4 Communicating Clearly Across Languages and Backgrounds](#44-communicating-clearly-across-languages-and-backgrounds)
+- [5. Constructive Pull Request Reviews](#5-constructive-pull-request-reviews)
+  - [5.1 Actionable Feedback](#51-actionable-feedback)
+  - [5.2 Required Versus Optional Changes](#52-required-versus-optional-changes)
+  - [5.3 Respectful Review Communication](#53-respectful-review-communication)
+  - [5.4 Transparent Review Decisions](#54-transparent-review-decisions)
+- [6. Recognizing Contributions](#6-recognizing-contributions)
+- [7. Contributor Engagement and Retention](#7-contributor-engagement-and-retention)
+- [8. Practical Maintainer Self-Assessment Checklist](#8-practical-maintainer-self-assessment-checklist)
+- [9. Reusable Markdown Snippets and Examples](#9-reusable-markdown-snippets-and-examples)
+  - [9.1 Adaptable Issue-Body Snippet](#91-adaptable-issue-body-snippet)
+  - [9.2 Standard README "How to Contribute" Snippet](#92-standard-readme-how-to-contribute-snippet)
+  - [9.3 Asynchronous Contribution Proposal Snippet](#93-asynchronous-contribution-proposal-snippet)
+  - [9.4 Constructive Pull Request Review Examples](#94-constructive-pull-request-review-examples)
+- [10. Further Resources](#10-further-resources)
 
 ---
 
 ## 1. Introduction
 
-Inclusive maintainership is the practice of intentionally designing project workflows, communication habits, and review processes so that people with varied backgrounds, skill sets, time zones, and availability can participate meaningfully.
+Inclusive maintainership is the practice of intentionally designing project workflows, communication habits, and review processes so people with varied backgrounds, skills, time zones, and schedules can participate meaningfully.
 
-In open-source projects, maintainer behavior directly shapes whether prospective contributors feel able to ask questions, take on tasks, and return after their first contribution. Clear issues, accessible asynchronous decisions, and respectful pull request reviews lower unnecessary friction—not only for newcomers, but also for experienced contributors balancing competing commitments.
+Maintainer habits directly shape whether contributors understand how to get started, feel comfortable asking questions, and return after a first interaction. When participation depends on attending live meetings or knowing unwritten conventions, work concentrates around a small set of regular participants. When issues, asynchronous decisions, and Technical Initiative (TI) outputs are modular and transparent, projects can distribute maintenance more sustainably.
 
-These practices matter directly to project sustainability. When participation depends on attending live meetings or knowing unwritten conventions, work concentrates around a small number of active maintainers. When contribution paths are transparent and modular, projects can distribute maintenance load more safely and make steady progress across Technical Initiatives (TIs).
+### How This Guide Complements Existing Documentation
 
-### Who Should Use This Guide
-
-- **Maintainers and Collaborators** of OpenSSF Technical Initiatives looking for practical ways to welcome new contributors and reduce maintainer bottlenecks.
-- **Working Group and SIG Leads** seeking shared conventions for asynchronous collaboration, issue triage, and non-code recognition.
-- **Reviewers** who want clearer, more consistent ways to give constructive feedback.
-
-### How to Use This Guide
-
-Treat this handbook as an adaptable reference rather than a rigid rulebook. Projects vary in size, maturity, and tooling; adopting even one or two practices—such as improving issue context or summarizing meeting decisions in public threads—can meaningfully improve the contributor experience, while any formal lifecycle adoption remains governed by the OpenSSF TAC and project maintainers.
-
-### How This Guide Differs from Existing Documents
+Using the OpenSSF BEAR Working Group's documentation as an example, maintainer practices sit alongside—without overriding—contributor onboarding and formal governance documents:
 
 | Resource | Primary audience | Purpose |
 |---|---|---|
-| Contributor onboarding (for example, [CONTRIBUTING.md](./CONTRIBUTING.md)) | Prospective and new contributors | Explains how to join channels, file issues, and submit pull requests |
-| Community conduct policy ([code-of-conduct.md](./code-of-conduct.md)) | All community participants | Establishes standards of acceptable behavior and incident enforcement |
-| Governance and security policies ([CHARTER.md](./CHARTER.md), [SECURITY.md](./SECURITY.md)) | Collaborators, leads, and reporters | Defines formal roles, voting, licensing, and vulnerability reporting |
-| **Maintainer practices (this guide)** | **Project maintainers and reviewers** | **Provides practical day-to-day habits for scoping work, supporting async contributors, and running constructive reviews** |
+| Contributor onboarding (for example, [WG-BEAR CONTRIBUTING.md](https://github.com/ossf/wg-bear/blob/main/CONTRIBUTING.md)) | Prospective and new contributors | Explains how to join channels, file issues, and submit pull requests |
+| Community conduct policy (for example, [WG-BEAR Code of Conduct](https://github.com/ossf/wg-bear/blob/main/code-of-conduct.md)) | All community participants | Establishes standards of acceptable behavior and enforcement |
+| Governance and security policies (for example, [WG-BEAR Technical Charter](https://github.com/ossf/wg-bear/blob/main/CHARTER.md), [WG-BEAR SECURITY.md](https://github.com/ossf/wg-bear/blob/main/SECURITY.md)) | Collaborators, leads, and reporters | Defines formal roles, voting, licensing, DCO obligations, and vulnerability reporting |
+| **Maintainer practices (this guide)** | **Project maintainers and reviewers** | **Offers practical day-to-day habits for scoping work, labeling tasks, supporting async contributors, and running constructive reviews** |
 
 ---
 
 ## 2. Creating Inclusive Contribution Opportunities
 
-Contributors arrive with different levels of technical familiarity, domain knowledge, and available time. Maintainers can broaden participation by structuring work so contributors can identify where help is needed and understand what "done" looks like before they start.
+Contributors bring diverse technical backgrounds and time budgets. Clear issue framing, shared labels, and modular scoping help contributors identify where help is needed and see what "done" looks like before writing a line of code or prose.
 
 ### 2.1 Writing Clear Issues
 
-An issue written solely as a reminder between core maintainers often assumes private context that external contributors do not have. When preparing an issue for community participation, aim to include:
+An issue written as shorthand between core maintainers often assumes private context that newcomers cannot see. When opening an issue for community participation, include:
 
 - **Problem statement:** What gap, defect, or need is being addressed?
 - **Background and context:** Why does this matter, and where does it fit in the project?
-- **Expected outcome:** What should exist or behave differently once the issue is resolved?
-- **Scope:** What is included, and what is explicitly out of scope to prevent unplanned expansion?
-- **Acceptance criteria:** Specific, verifiable conditions reviewers will check before merging.
-- **Relevant references:** Direct links to related files, issues, specifications, or prior discussions.
-- **Prerequisites:** Tools, permissions, or background knowledge needed (if any).
-- **How to ask questions:** Which thread, channel, or maintainer to contact if something is unclear.
+- **Expected outcome:** What should exist or behave differently once resolved?
+- **Scope:** What is included, and what is explicitly out of scope?
+- **Acceptance criteria:** Specific, verifiable checks reviewers will verify before merging.
+- **Relevant references:** Direct links to affected files, tests, or prior discussions.
+- **Prerequisites:** Required tools, permissions, or domain knowledge (if any).
+- **How to ask questions:** Which issue thread, chat channel, or maintainer to contact before starting.
 
 #### Before-and-After Issue Example
 
@@ -102,295 +123,295 @@ An issue written solely as a reminder between core maintainers often assumes pri
 
 ### 2.2 Defining Appropriate Scope
 
-Breaking large initiatives into smaller, independently understandable tasks allows contributors to make meaningful progress in a few hours rather than needing weeks of uninterrupted availability. Small, focused tasks are also easier and faster for maintainers to review.
+Breaking large initiatives into smaller, independently verifiable tasks lets contributors make real progress in a single sitting—or even a 20-minute window—rather than needing weeks of continuous availability. Small tasks also reduce review bottlenecks.
 
-Consider offering tasks across multiple complexity levels:
+Offer tasks across multiple complexity levels:
 
 | Scope level | Characteristics | Examples |
 |---|---|---|
-| **Small** | Self-contained, minimal dependencies, clear verification | Fixing a broken reference, adding a missing test case for a documented edge case, clarifying setup instructions |
-| **Intermediate** | Touches multiple files or requires modest research/coordination | Writing a how-to guide for an existing workflow, adding input validation with unit tests, reproducing and isolating a reported bug |
-| **Advanced** | Involves architectural trade-offs, cross-repository alignment, or security design | Designing a new threat-model section, refactoring a core module interface, drafting an interoperability proposal |
+| **Small** | Self-contained, minimal setup, clear verification, easy async handoff | Fixing a broken link, verifying a quickstart step and posting the exact error output, adding one missing edge-case test |
+| **Intermediate** | Touches multiple files or requires modest research/coordination | Writing a how-to guide for an existing workflow, adding input validation with unit tests, isolating a reported bug |
+| **Advanced** | Involves architectural trade-offs, cross-repository alignment, or security design | Authoring a threat-model section, refactoring a core module interface, drafting an interoperability proposal |
 
-A smaller scope does not mean a smaller contribution to the project's health. Documentation fixes, test coverage, and issue triage are foundational work that keep larger efforts viable.
+Small-scoped tasks also allow partial asynchronous handoffs: if a contributor runs out of time after testing a setup step or narrowing down a bug, posting what they tried and observed in the issue lets the next contributor pick up directly from that comment.
 
-### 2.3 Identifying Different Contribution Types
+### 2.3 Suggested Contribution Labels and Task Types
 
-Project sustainability depends on far more than feature code. Maintainers can encourage broader participation by explicitly welcoming and labeling non-code work alongside engineering tasks:
+Repositories use different tooling and label sets, so the table below is a **suggested convention** rather than an official OpenSSF-wide mandate. Maintainers can adopt this shared set as-is or map it onto their existing labels so newcomers see consistent signals across both code and non-code work:
 
-- **Software development:** Features, bug fixes, dependency updates, and build automation.
-- **Documentation:** Guides, examples, architecture notes, release notes, and link maintenance.
-- **Testing:** Unit tests, integration tests, edge-case coverage, and manual verification.
-- **Research:** Comparative analysis, standards mapping, and ecosystem surveys.
-- **Accessibility improvements:** Heading hierarchy checks, descriptive link text, plain-language edits, and keyboard or screen-reader usability fixes.
-- **Issue triage:** Categorizing incoming reports, checking for duplicates, and requesting missing details.
-- **Reproduction of bugs:** Creating minimal reproducible examples and confirming affected environments.
-- **Community support:** Answering newcomer questions in forums, issues, or chat channels.
-- **Outreach and educational material:** Workshop guides, starter tutorials, summaries, and community presentations.
+| Suggested label | Purpose | When maintainers should apply it | Practical example |
+|---|---|---|---|
+| `good first issue` | Signals a well-scoped task suitable for a first-time contributor | Task has clear files/links, explicit acceptance criteria, no hidden dependencies, and up-to-date context | `good first issue`: Update outdated CLI flag example in `README.md` with exact reproduction steps |
+| `help wanted` | Highlights active project needs open to community contributors | Task is approved in direction and ready for external pickup (small, intermediate, or advanced) | `help wanted` + `testing`: Add regression tests for empty-config handling in `config_loader.py` |
+| `documentation` | Surfaces writing, editing, clarifying, and link-maintenance tasks | Guides, tutorials, release notes, glossary definitions, architecture notes, or broken-link fixes | `documentation` + `good first issue`: Clarify Linux prerequisite packages in setup instructions |
+| `testing` | Invites test coverage, reproduction, and release verification | Adding unit/integration tests, reproducing bug reports, or verifying examples on fresh environments | `testing`: Verify quickstart instructions on Windows PowerShell and post any failing step |
+| `research` | Identifies analysis, standards mapping, and literature synthesis | Comparing security tools, summarizing ecosystem standards, or triaging open community questions | `research`: Compare existing SPDX/CycloneDX examples across two project guides |
+| `mentoring` | Marks tasks paired with guided support or mentorship cohorts | Scoped issues where a maintainer or experienced contributor commits to answering design questions or reviewing drafts | `mentoring` + `help wanted`: Implement contributor onboarding checklist with biweekly async feedback |
+| `community` | Highlights outreach, event support, triage, and welcome workflows | Reviewing incoming questions, organizing office-hours topics, updating event recaps, or welcoming newcomers | `community`: Draft summary notes from this month's office hours into the repository archive |
+| `accessibility` | Flags improvements for readability, assistive tech, and plain language | Fixing heading hierarchy, descriptive link text, alt text for images, table clarity, or jargon reduction | `accessibility` + `documentation`: Replace "click here" links and add missing image alt text in `docs/` |
 
-### 2.4 Maintaining Good First Issues
+#### Keeping Labels Accurate and Current
 
-Simply applying a `good first issue` label to a backlog item is not enough. Unmaintained or overly complex issues carrying that label can discourage newcomers on their very first interaction with the project.
+Unmaintained labels frustrate newcomers more than having no labels at all. To keep shared labels trustworthy:
 
-To keep beginner-friendly issues genuinely approachable:
+1. **Require context before labeling `good first issue`:** Link exact files, tests, and local verification commands; avoid labeling work that depends on unresolved design debates or private credentials.
+2. **Audit labels during routine triage:** Remove `good first issue` if scope expands, a pull request is already active, or the underlying files have changed significantly.
+3. **Combine scope and area labels:** Pairing `good first issue` with `documentation`, `testing`, or `accessibility` helps contributors match both their available time and their strengths.
+4. **Clarify claim and handoff norms:** State whether contributors should comment before starting and reopen or re-label stale claims politely if priorities shift.
 
-1. **Verify suitability:** Confirm the change does not depend on undocumented architecture, private credentials, or unresolved design debates.
-2. **Provide full context:** Link directly to the affected files, relevant tests, and style or contribution rules.
-3. **State prerequisites honestly:** If a task requires Docker, a specific language runtime, or domain familiarity, say so upfront.
-4. **Avoid hidden dependencies:** Do not tag work that requires informal coordination outside public channels unless that path is clearly explained.
-5. **Keep status and labels current:** Remove the `good first issue` label if scope expands, if a pull request is already in review, or if the issue becomes stale.
-6. **Provide a point of contact:** Note how contributors can ask clarifying questions or request feedback on an approach before investing significant time.
+### 2.4 Maintaining Beginner-Friendly Issues
+
+Before keeping a beginner-friendly issue open in the backlog, verify six quick checks:
+
+1. **Suitability:** Confirm the task avoids undocumented architecture or private access.
+2. **Complete context:** Point directly to relevant files, tests, and style conventions.
+3. **Honest prerequisites:** State any required runtime, container tool, or domain background upfront.
+4. **No hidden blockers:** Avoid requiring off-repo coordination unless that path is explained cleanly.
+5. **Fresh status:** Keep labels aligned with actual PR and backlog status.
+6. **Accessible help path:** Name the public comment thread or chat channel for clarifying questions.
+
+### 2.5 Helping Newcomers Choose a Technical Initiative and Initial Task
+
+Newcomers often struggle to pick among many OpenSSF Working Groups, Special Interest Groups, and software projects, or feel unsure whether they must attend live calls before helping. Without requiring a new centralized directory or bespoke onboarding portal, TI maintainers can make entry paths clear:
+
+- **Point to OpenSSF's existing discovery pages:** Link from project READMEs or onboarding docs to [Getting Started with OpenSSF](https://openssf.org/getinvolved/), [OpenSSF Working Groups](https://openssf.org/community/openssf-working-groups/), and [OpenSSF Projects](https://openssf.org/projects/) so contributors can compare active groups and tools.
+- **Describe your TI concisely in `README.md`:** In two or three sentences near the top of the repository, explain *what the initiative produces*, *who uses it*, *current focus areas*, and *where async work happens*.
+- **Clarify meetings vs. asynchronous participation:** State explicitly when Working Group meetings are optional and show how contributors can review agendas, pick up labeled issues, or leave comments without joining a live call.
+- **Highlight one or two starter tasks:** Pin a small set of current `good first issue` or `help wanted` items—such as verifying a quickstart or clarifying a doc section—so newcomers do not have to triage the entire backlog to start.
+- **Support evolving interests:** Normalize contributors testing a small issue in one TI and moving to another group whose focus or schedule fits better.
+
+### 2.6 Making Technical Initiative Outputs Easier to Adopt Incrementally
+
+Many Technical Initiative specifications, frameworks, and tools cover broad security domains that can overwhelm adopters with limited engineering time. Maintainers can make TI outputs practical to adopt in small, independent steps without dictating a single technical architecture:
+
+- **Provide a short quickstart or implementation guide:** Offer a concise "first 15–30 minutes" starting path focused on one concrete benefit before linking to full reference specs.
+- **Distill long documents into actionable checklists:** Group recommendations into clear, verifiable checks so teams can verify one area at a time.
+- **Keep documentation standalone where possible:** Write sub-guides and reference pages so adopters can read one topic without first reading an entire multi-chapter specification.
+- **Include small, reproducible examples:** Pair guidance with minimal sample configurations, workflows, or fixtures that adopters can run and adapt locally.
+- **Structure modular recommendations with explicit prerequisites:** Label each practice or control with what it assumes (for example, version control, CI, or existing SBOM tooling) so organizations know where to begin and what comes next.
+- **Define an incremental adoption path:** Show a sensible order—such as "baseline step → intermediate hardening → optional advanced practices"—so consumers can make steady, measurable progress over time.
 
 ---
 
 ## 3. Supporting Asynchronous Participation
 
-OpenSSF communities span global time zones, work schedules, and caregiving or academic commitments. Requiring synchronous attendance at live meetings to understand project direction or influence decisions excludes capable contributors.
+OpenSSF communities span global time zones, jobs, caregiving, and coursework. Requiring synchronous meeting attendance to follow decisions or contribute excludes capable participants.
 
 ### 3.1 Meeting Accessibility
 
-When a project holds synchronous meetings or working calls, simple habits make those meetings accessible to participants who cannot attend live:
+When a project holds live calls, adopt simple habits so remote or async contributors stay included:
 
-- **Publish agendas in advance:** Share proposed topics at least a few days ahead in a public issue, doc, or mailing list so absent contributors can leave written input beforehand.
-- **Provide clear meeting details:** Include date, UTC time alongside local time conversions, calendar link, and joining instructions.
-- **Share notes promptly:** Post readable notes in a repository file or public document linked from the meeting issue or README.
-- **Record decisions and context:** Capture *what* was decided and *why*, not just raw conversational transcripts.
-- **Document action items:** List concrete next steps and link them to tracked issues where work will happen.
-- **Share recordings when appropriate:** Publish recordings when permitted by participants and OpenSSF/Linux Foundation policies, and pair them with written summaries so contributors do not have to watch an entire video to catch up.
+- **Publish agendas in advance:** Share topics ahead of time in a public issue, document, or mailing list so absent contributors can add written comments beforehand.
+- **Share clear logistics:** Include date, UTC time alongside local-time hints, calendar link, and joining instructions.
+- **Post prompt written notes:** Store readable summaries in a public doc or repository file linked from the README or meeting issue.
+- **Record decisions and context:** Capture *what* was decided, *why*, and alternatives considered rather than relying solely on raw transcripts.
+- **Track action items in public issues:** Link next steps back to repository issues where work takes place.
+- **Pair recordings with written recaps:** When recordings are shared in line with OpenSSF/Linux Foundation policies, summarize key takeaways in text so contributors do not have to watch an entire video to catch up.
 
 ### 3.2 Asynchronous Discussions
 
-Keep substantive technical and community conversations in durable, searchable channels:
+Keep substantive technical and community conversations in durable, searchable spaces:
 
-- **GitHub issues:** Best for scoped work items, bug reports, and proposal feedback.
-- **Pull request discussions:** Best for line-level implementation, test, and wording review.
+- **GitHub issues:** Best for scoped tasks, bug reports, and proposal feedback.
+- **Pull request reviews:** Best for line-level code, test, and documentation discussions.
 - **Mailing lists:** Best for formal announcements, broad notices, and cross-group coordination.
-- **Community chat:** Useful for quick questions and informal coordination; summarize any resulting decisions back into the relevant GitHub issue or mailing list.
-- **Discussion threads (such as GitHub Discussions):** Useful for open-ended design exploration before creating concrete issues.
+- **Community chat (Slack):** Best for quick questions and informal coordination; summarize any resulting agreements back into the relevant GitHub issue or mailing list.
+- **Discussion threads (such as GitHub Discussions):** Helpful for open-ended design exploration before opening concrete implementation issues.
 
-Avoid finalizing project direction solely in private direct messages or undocumented side calls. If a quick synchronous conversation resolves a blocker, post a brief summary in the public issue so others can follow and weigh in.
+Avoid finalizing project direction solely in private direct messages or undocumented side calls. If a quick call resolves a blocker, post a brief public summary in the issue thread so others can follow and respond.
 
 ### 3.3 Decision Transparency
 
-When documenting a decision reached in a meeting or thread, record enough context for someone reading weeks later to understand it:
+When documenting a decision reached in a meeting or thread, record enough context for someone reading weeks later to follow the reasoning:
 
 - **Decision:** Clear statement of what was agreed.
-- **Context:** The problem, constraint, or user need that prompted the decision.
-- **Alternatives considered:** Options discussed and why they were not selected at this time.
-- **Action items and owners:** Specific tasks created and who volunteered to move each forward (if assigned).
-- **Follow-up requirements:** Open questions, review windows, or conditions for revisiting the decision.
+- **Context:** The problem, constraint, or user need that prompted it.
+- **Alternatives considered:** Options discussed and why they were deferred.
+- **Action items and owners:** Specific follow-up issues and volunteers (if assigned).
+- **Review conditions:** Open questions, feedback windows, or criteria for revisiting.
 
 ### 3.4 Response Expectations
 
-Contributors benefit from knowing when they are likely to hear back, while maintainers need boundaries that prevent burnout. Communicate realistic expectations rather than promising immediate turnaround:
+Contributors benefit from knowing realistic turnaround times, while maintainers need sustainable boundaries:
 
-- State typical review or triage timeframes in `CONTRIBUTING.md` or issue templates (for example, "Maintainers aim to acknowledge new pull requests within a few business days, though complex reviews may take longer").
-- Mention known quiet periods (major conferences, holidays, or release freezes).
-- Encourage contributors to leave a polite follow-up comment if an issue or pull request has had no response past the stated timeframe.
+- State typical review or triage timeframes in `CONTRIBUTING.md` or issue guidance (for example, acknowledging new PRs within a few business days while noting complex changes take longer).
+- Note known quiet periods such as major conferences, holidays, or release freezes.
+- Invite contributors to post a polite follow-up comment if an issue or pull request goes unanswered past the stated window.
 
-#### Example: Asynchronous Contribution Proposal
-
-```markdown
-### Proposal: Add automated Markdown link checking to pull requests
-
-- **Problem:** Broken relative links in documentation are currently caught only during manual review.
-- **Proposed approach:** Add a lightweight GitHub Actions workflow running on documentation pull requests to check internal file links, configured as informational first before considering whether to make it required.
-- **Expected outcome:** Contributors receive immediate automated feedback on broken internal links without waiting for a maintainer review.
-- **Feedback requested:** Are maintainers comfortable adding a new workflow file, and should external URLs be excluded to avoid transient network failures?
-- **Feedback window:** Open for async comments until Friday next week before opening a draft PR.
-```
+*(See [Section 9.3](#93-asynchronous-contribution-proposal-snippet) for a portable example of framing an asynchronous proposal.)*
 
 ---
 
 ## 4. Supporting First-Time Contributors
 
-A contributor's first interaction often determines whether they remain involved in a project. Maintainers do not need to solve tasks for newcomers, but clear orientation removes avoidable confusion.
+A contributor's first interaction strongly influences whether they stay engaged. Maintainers do not need to solve tasks for newcomers, but clear orientation prevents avoidable confusion.
 
-### 4.1 Welcoming Contributions
+### 4.1 Welcoming Contributions and Workflow Context
 
-- **Acknowledge the contribution:** Thank the contributor for taking the time to file an issue, ask a question, or open a pull request.
-- **Respond constructively to questions:** Treat honest questions as signals that project documentation may need clarification, rather than as interruptions.
-- **Explain project context:** Briefly share why a rule, check, or design choice exists instead of citing it without explanation.
-- **Share useful references:** Link directly to the relevant section of `CONTRIBUTING.md`, style guides, or existing examples in the repository.
-- **Demystify repository workflows:** When a project configures automated checks—such as a Developer Certificate of Origin (DCO) `Signed-off-by` trailer—clarify when the requirement applies and share safe steps to fix a failing check rather than leaving it unexplained. Note that requirements vary by project and contribution type: for example, the WG-BEAR [Technical Charter](./CHARTER.md) requires DCO sign-off for new inbound code contributions while specifying CC BY 4.0 for documentation, even though some repositories enable automated DCO checks across all pull requests.
+- **Acknowledge effort promptly:** Thank contributors for taking time to report an issue, verify a bug, ask a question, or open a pull request.
+- **Treat honest questions as documentation signals:** When something trips up a newcomer, use that feedback to clarify project docs.
+- **Explain automated checks and workflows:** When a repository runs checks such as linters or Developer Certificate of Origin (DCO) sign-offs, explain *why* the check exists and point to safe remediation steps instead of leaving a generic failure message. Keep requirements accurate to the repository: for instance, the [WG-BEAR Technical Charter](https://github.com/ossf/wg-bear/blob/main/CHARTER.md) requires [DCO](https://github.com/ossf/tac/blob/main/dco.md) `Signed-off-by` sign-off on inbound code contributions and specifies CC BY 4.0 for documentation, while some OpenSSF repositories configure automated DCO checks across every pull request commit.
 
 ### 4.2 Providing Guidance
 
-Contributors come from varied backgrounds—students, security practitioners, technical writers, or engineers new to a given stack. Avoid assuming every newcomer knows the same local tooling or project shorthand:
+Contributors arrive as students, security practitioners, technical writers, or engineers new to a repository's stack:
 
-- Point to a brief overview of repository layout or project architecture when a change spans multiple files.
-- State contribution and testing expectations clearly (for example, which local command runs tests or linters).
-- Explain how the review process works (whether one or two maintainer approvals are needed, and whether CI checks must pass before review).
+- Point to a quick overview of repository structure when a change spans multiple directories.
+- State exact local commands for running tests, builds, or documentation checks.
+- Explain review expectations upfront (how many approvals are required and whether CI checks must pass before merge).
 - Define project-specific acronyms on first mention in issues and reviews.
 
 ### 4.3 Communicating Next Steps
 
-Ambiguity after a review is one of the most common reasons first-time pull requests stall. Make the path forward explicit:
+Unclear post-review status is a common reason first-time pull requests stall. Make next steps explicit:
 
-- **What has been accepted:** Confirm which parts of the contribution already look good.
-- **What needs revision:** List the specific changes needed before the PR can be merged.
-- **What is optional:** Note nice-to-have improvements or follow-up ideas clearly so the contributor does not feel pressured to expand scope indefinitely.
-- **What happens after merge:** Let the contributor know if the change will appear in an upcoming release, doc site build, or working group update.
-- **Where to go next:** Suggest a related issue or area if the contributor expresses interest in continuing.
+- **What looks ready:** Confirm which parts of the change already pass review.
+- **What needs revision (`[Required]`):** List specific blocking changes cleanly.
+- **What is optional (`[Optional]`):** Separate nice-to-have improvements or follow-up ideas so contributors do not feel pressured to expand scope.
+- **Where to go next:** Explain what happens after merge (release, doc update, or WG recap) and, if requested, suggest one follow-up issue.
 
 #### Examples of Effective Maintainer Responses
 
-- **Guiding a newcomer through a failed DCO check (when enabled by the repository):**
-  > "Thanks for opening your first pull request here! The content changes look clear. Notice that this repository's DCO check requires a `Signed-off-by` line in each commit message (applicable where the project requires DCO sign-off—for instance, under the WG-BEAR charter for inbound code contributions, or across all PRs if the repo's CI enforces it globally). Because amending rewrites commit history, first check which commit or commits are missing the required sign-off. If only the latest commit on your own feature branch is affected, and nobody else is basing work on it, you can add the sign-off using `git commit --amend -s --no-edit` and update the remote branch using `git push --force-with-lease`. If multiple commits are affected, follow the repository's documented remediation process or ask a maintainer before rewriting history. Amending the latest commit alone does not add sign-offs to earlier commits. Let me know if you prefer another option or hit any snags."
+- **Helping a newcomer fix a failed DCO check in short steps (when enabled by CI):**
+  > "Thanks for opening your first PR—the content changes look solid! Our CI checks every commit for a DCO `Signed-off-by` line (per repository rules). To finish up:
+  > 1. `[Required]` Check which commit(s) lack sign-off in your PR's Checks tab. If only your latest commit on your own feature branch is missing it, run `git commit --amend -s --no-edit` and push with `git push --force-with-lease`.
+  > 2. `[Required]` If multiple earlier commits are missing sign-off, check our contribution guide or ask here before rebasing history so we can walk through the cleanest fix.
+  > 3. `[Optional]` Feel free to ping me here once checks turn green and I will take another look."
 - **Keeping scope manageable during review:**
-  > "Thank you for putting this guide together. The structure and examples address the issue well. Before merging, could we fix the two broken anchor links noted inline? I also left one optional wording suggestion—feel free to take it or leave it, or we can address broader restructuring in a separate issue."
+  > "Thank you for putting this update together. The structure addresses the issue well. Before merging: `[Required]` please fix the two broken anchor links noted inline. I also left one `[Optional]` wording suggestion—feel free to skip it if you prefer to keep the diff small."
 - **Closing the loop after merge:**
-  > "Merged—thank you for updating the prerequisites and verifying the setup command! If you are interested in a follow-up task, Issue #XX covers checking whether the contributor FAQ needs the same runtime note."
+  > "Merged—thank you for updating the prerequisites and confirming the setup command! If you would like another small task, Issue #XX covers checking whether the contributor FAQ needs the same runtime note."
+
+### 4.4 Communicating Clearly Across Languages and Backgrounds
+
+OpenSSF communities collaborate globally across many native languages, communication styles, and technical traditions. Reviewers and maintainers can make feedback more accessible by:
+
+- **Using clear, direct phrasing:** Prefer plain, literal sentences ("Rename `parse_url` to avoid shadowing...") over indirect hints ("Maybe we could rethink this naming?").
+- **Avoiding idioms, slang, and unnecessary jargon:** Expressions like "hit the ground running," "ballpark," or "bikeshedding" often do not translate cleanly and obscure meaning.
+- **Explaining unfamiliar terms:** Briefly define domain or project-specific terms (for example, SBOM, DCO, or SLSA) or link to a definition on first mention.
+- **Making feedback specific and actionable:** Point directly to the file, line, or behavior at issue and show an example of the desired change.
+- **Separating writing polish from technical merit:** Never treat non-native phrasing or minor grammar differences as an indicator of engineering ability; focus feedback on clarity for readers and offer suggested wording when helpful.
+- **Allowing time for async clarification:** Give contributors across time zones breathing room to read feedback, ask follow-up questions, and respond without pressure for immediate chat turnaround.
 
 ---
 
 ## 5. Constructive Pull Request Reviews
 
-Code and documentation reviews are collaborative conversations, not tests of compliance. Practical, respectful reviews improve quality while keeping contributors motivated.
+Reviews are collaborative quality conversations, not compliance tests. Consistent, respectful review habits strengthen code and documentation while keeping contributors engaged.
 
 ### 5.1 Actionable Feedback
 
 Review comments are easiest to act on when each comment:
 
-1. **Identifies the concern:** Points to the exact line, file, or behavior in question.
-2. **Explains why it matters:** Connects the feedback to correctness, security, clarity, accessibility, or user impact.
-3. **Suggests a concrete improvement:** Offers a clear direction or example rather than leaving the author guessing.
-4. **References project conventions:** Links to documented standards where applicable instead of relying on unwritten preferences.
-5. **States whether it is blocking:** Makes clear whether a change is required before merge.
+1. **Identifies the location:** Names the exact file, section, or behavior in question.
+2. **Explains the impact:** Connects the note to correctness, security, clarity, accessibility, or user outcomes.
+3. **Suggests a direction:** Offers a concrete fix or example rather than leaving the author guessing.
+4. **Cites documented conventions:** Links to written project standards instead of unwritten preferences.
+5. **Marks priority clearly:** States whether the item blocks merge.
 
 ### 5.2 Required Versus Optional Changes
 
-Using plain-text labels in review comments helps authors prioritize updates and avoids relying on color or tone alone:
+Plain-text labels help contributors prioritize changes reliably without relying on color or tone:
 
-- **`[Required]` (Blocking):** Must be addressed before merge (for example, incorrect behavior, security risk, broken links, missing applicable license/DCO requirements, or failing tests).
-- **`[Recommended]` (Non-blocking or discussion):** Meaningful improvement to clarity, maintainability, or edge-case handling; worth discussing or addressing if straightforward.
-- **`[Optional]` (Nit / Suggestion):** Minor phrasing or stylistic preference that the author is welcome to skip without delaying merge.
-- **`[Question]`:** A request to understand the author's reasoning before deciding whether any change is needed.
+- **`[Required]` (Blocking):** Must be resolved before merge (for example, broken behavior, security defects, broken links, missing tests, or missing repository-required license/DCO trailers).
+- **`[Recommended]` (Non-blocking):** Meaningful clarity or maintainability improvement worth discussing or applying if straightforward.
+- **`[Optional]` (Suggestion):** Minor stylistic or wording preference the author may safely skip.
+- **`[Question]`:** A clarifying question to understand intent or constraints before requesting changes.
 
 ### 5.3 Respectful Review Communication
 
-Focus feedback on the artifact (the code, test, documentation, or design) rather than the contributor.
+Keep feedback focused on the artifact (code, docs, tests, or design) rather than the author:
 
 | Area | Unhelpful feedback | Improved alternative |
 |---|---|---|
-| **Code** | "This is wrong. Fix it." | "`[Required]` This parser assumes a non-empty list and raises an index error on `[]`. Could you add a guard for the empty-input case and a unit test covering it?" |
-| **Documentation** | "This section is confusing and way too wordy." | "`[Recommended]` Readers new to OpenSSF may not recognize the acronym `TI` here. Could we spell out 'Technical Initiative (TI)' on first use and split the third paragraph into a short bulleted list for readability?" |
-| **Testing** | "No tests? Not merging this." | "`[Required]` Thanks for fixing the timeout bug. To prevent regressions, could you add a test verifying that the retry loop exits after the configured limit? Happy to point you to an existing test in `tests/` as a starting pattern." |
-| **Design discussion** | "Why would you do it this way? We never do that." | "`[Question]` Introducing a new configuration file here adds another setup step for small projects. Have you considered reading this option from the existing environment config instead, or is there a constraint that requires a separate file?" |
+| **Code** | "This is wrong. Fix it." | "`[Required]` This parser assumes a non-empty list and raises an index error on `[]`. Could you add a guard for empty input and a test covering it?" |
+| **Documentation** | "This section is confusing and way too wordy." | "`[Recommended]` Readers new to OpenSSF may not recognize `TI` here. Could we spell out 'Technical Initiative (TI)' on first use and convert the third paragraph into a short bulleted list?" |
+| **Testing** | "No tests? Not merging this." | "`[Required]` Thanks for fixing the timeout bug. To guard against regressions, could you add a unit test confirming the retry loop stops after `max_retries`? Happy to point to an existing example in `tests/`." |
+| **Design** | "Why would you do it this way? We never do that." | "`[Question]` Adding a separate config file here creates another setup step for small repos. Could this option live in the existing environment config, or is there a constraint requiring a separate file?" |
 
 ### 5.4 Transparent Review Decisions
 
-Clear communication around review outcomes builds trust even when a change cannot be accepted as written:
+- **Approvals:** State what looks ready and whether another approval or CI check is needed before merge.
+- **Requested changes:** Summarize blocking items in the main review note so authors do not have to hunt through long threads.
+- **Out-of-scope or declined PRs:** Explain the reason respectfully, acknowledge the contributor's effort, and point to an alternative repo or issue if known.
+- **Delays and conflicting reviews:** Post a quick update if capacity delays review, and reconcile conflicting maintainer comments directly in-thread so contributors have one clear path forward.
 
-- **Approval:** State clearly what looks ready and whether another reviewer's approval or CI pass is still needed before merge.
-- **Requested changes:** Summarize the key blocking items in the main review comment so the author does not have to hunt across dozens of inline notes.
-- **Rejection with reasons:** If a pull request falls outside project scope or conflicts with project architecture/policy, explain *why* respectfully, acknowledge the effort invested, and mention alternative repositories or approaches if known.
-- **Review delays:** If a PR waits longer than usual, post a brief note acknowledging the delay and giving an honest estimate of when reviewers expect to take a look.
-- **Conflicting feedback:** When two maintainers give contradictory suggestions, maintainers should align directly in the thread and state a clear single path forward so the contributor is not caught in the middle.
-
-> **Governance note:** These review communication practices complement—and never override—repository-specific branch protection rules, maintainer approval thresholds, or OpenSSF Technical Charter requirements.
+> **Governance alignment:** Review habits complement—and never override—repository branch protection rules, approval thresholds, or Technical Charter policies.
 
 ---
 
-## 6. Recognizing Different Types of Contributions
+## 6. Recognizing Contributions
 
-Measuring project participation strictly by lines of code or merged pull requests overlooks essential work that keeps open-source communities healthy, secure, and usable.
-
-Maintainers can intentionally recognize non-code contributions across areas such as:
-
-- **Documentation improvements:** Clarifying setup guides, updating outdated instructions, and structuring reference materials.
-- **Testing and quality assurance:** Expanding test coverage, validating release candidates, and verifying fixes across environments.
-- **Research and technical analysis:** Evaluating security standards, comparing tooling options, and synthesizing community feedback.
-- **Bug reports and reproduction steps:** Filing thorough issue reports with minimal reproduction cases that save maintainers hours of debugging.
-- **Accessibility improvements:** Improving screen-reader navigation, heading structure, plain language, and alternative text.
-- **Community moderation and support:** Welcoming newcomers in Slack or issues, answering recurring questions, and upholding the Code of Conduct.
-- **Mentoring:** Guiding newcomers or mentees through their first issues, reviews, and community calls.
-- **Outreach and educational resources:** Writing recaps, organizing office hours, giving talks, and creating learning materials.
+Measuring project health strictly by lines of code or merged feature PRs overlooks work that keeps communities usable, secure, and sustainable. Beyond code, recognize and credit all contribution types listed in [Section 2.3](#23-suggested-contribution-labels-and-task-types)—including documentation, testing, research, accessibility fixes, issue triage, community support, outreach, and mentoring.
 
 ### Practical Ways to Acknowledge Contributions
 
-- Mention contributors (with their consent where appropriate) in release notes, meeting minutes, and Working Group updates.
-- Leave specific, genuine thank-you notes on issues when someone provides clear reproduction steps or helpful triage context.
-- Invite active non-code contributors—such as regular triagers, writers, or community facilitators—to participate in roadmap planning or become Collaborators under the repository's [Technical Charter](./CHARTER.md) process.
-- Avoid introducing artificial contribution leaderboards, automated point systems, or commit-count rankings, which can incentivize low-value churn and undervalue thoughtful review, mentoring, and research.
+- **Credit contributors publicly (with consent):** Acknowledge writers, reviewers, bug reporters, triagers, and community facilitators in release notes, meeting minutes, and Working Group updates.
+- **Leave specific appreciation:** Post genuine, concrete thank-you notes when someone provides clean reproduction steps, catches an edge case, or answers a newcomer's question.
+- **Create pathways into leadership:** Invite steady contributors across non-code and code workstreams to join roadmap planning or become Collaborators under the repository's Technical Charter process (for example, [WG-BEAR CHARTER.md](https://github.com/ossf/wg-bear/blob/main/CHARTER.md)).
+- **Avoid distorted leaderboards:** Skip commit-count rankings or automated point systems, which incentivize low-value churn and undervalue thoughtful review, research, and mentoring.
 
 ---
 
 ## 7. Contributor Engagement and Retention
 
-Healthy contributor retention grows out of predictable, respectful collaboration—not mandatory participation quotas or pressure to stay constantly active. Many open-source contributors participate between jobs, coursework, or personal commitments, stepping back and returning as life permits.
+Healthy retention comes from predictable, respectful collaboration rather than pressure to maintain continuous activity. Contributors frequently balance open source alongside jobs, study, and personal commitments.
 
-Maintainers can support sustainable engagement by:
-
-- **Acknowledging effort early:** Even a brief "Thank you, I will review this later this week" shows a contributor their work did not vanish into a void.
-- **Communicating review delays proactively:** Let contributors know when capacity is tight rather than leaving PRs silent for weeks.
-- **Following up on unanswered questions:** Periodically check open issues or discussions where a contributor asked a question that went unanswered.
-- **Keeping decisions visible:** Ensure contributors returning after a break can quickly catch up through public notes, roadmaps, and issue updates.
-- **Offering suitable follow-up tasks:** When a contributor finishes a task and asks what to work on next, point them to one or two well-scoped issues aligned with their interests.
-- **Avoiding unnecessary pressure:** Respect when contributors pause work or hand off an issue; thank them for what they completed and reopen the task cleanly for others if needed.
-- **Encouraging peer collaboration:** Connect contributors working on related areas so knowledge is shared rather than bottlenecked through one maintainer.
+- **Acknowledge PRs and issues early:** Even a short "Thank you, I will review this later this week" confirms a contribution was seen.
+- **Communicate delays proactively:** Let contributors know openly when maintainer capacity is tight.
+- **Check unanswered questions:** Periodically scan open issues and discussions for stalled newcomer questions.
+- **Keep project state easy to catch up on:** Updated roadmaps, public notes, and milestone links let returning contributors re-orient quickly after time away.
+- **Suggest natural next steps:** When someone finishes a task and wants more, offer one or two concrete follow-ups matching their interests.
+- **Support graceful handoffs:** If a contributor needs to pause mid-issue, thank them for what they uncovered, ask them to leave a short status note in the issue, and keep the task open for others without blame.
+- **Connect contributors with peers:** Introduce contributors exploring overlapping areas so knowledge spreads across the community.
 
 ---
 
 ## 8. Practical Maintainer Self-Assessment Checklist
 
-This checklist is intended for periodic self-reflection by maintainers and project teams. It carries no scores, maturity levels, rankings, or standalone certifications; any future lifecycle requirements remain a separate decision for the OpenSSF TAC and relevant maintainers.
+Use this lightweight checklist for periodic reflection within a project team. It carries no scores, tiers, or compliance audits.
 
-### Contribution Opportunities
+### Entry Paths & Contribution Opportunities
 
+- [ ] Does `README.md` summarize what the TI produces, where async work happens, and how to find starter tasks?
 - [ ] Are issues understandable without private or meeting-only context?
-- [ ] Are expected outcomes and acceptance criteria clear?
-- [ ] Are tasks available at different levels of complexity?
-- [ ] Are first-time contribution opportunities genuinely approachable and kept up to date?
+- [ ] Are acceptance criteria and prerequisites stated honestly?
+- [ ] Are tasks offered at multiple scopes—including small tasks suitable for async handoffs?
+- [ ] Are contribution labels (such as `good first issue`, `help wanted`, `documentation`, `testing`, `accessibility`) accurate and current?
+- [ ] Are TI outputs structured for incremental adoption (quickstarts, checklists, examples)?
 
-### Asynchronous Participation
+### Asynchronous Participation & Communication
 
-- [ ] Are meeting agendas shared in advance?
-- [ ] Are notes and decisions documented in accessible public spaces?
+- [ ] Are meeting agendas shared in advance and notes/decisions posted publicly?
 - [ ] Can contributors participate meaningfully without attending live meetings?
-- [ ] Are important project decisions visible and explained?
+- [ ] Is feedback written in plain, literal language free of idioms and unexplained jargon?
+- [ ] Do response expectations and review timelines account for global time zones?
 
-### Contributor Support
+### First-Time Support, Reviews & Recognition
 
-- [ ] Are first-time contributors acknowledged promptly and respectfully?
-- [ ] Are questions answered constructively and without jargon barriers?
-- [ ] Are tooling, testing, and workflow expectations communicated clearly?
-- [ ] Are next steps explained clearly after reviews or merges?
-
-### Pull Request Reviews
-
-- [ ] Is review feedback specific and actionable?
-- [ ] Are blocking changes clearly distinguished from optional suggestions?
-- [ ] Are review decisions (including rejections or scope limits) explained clearly?
-- [ ] Are review delays communicated openly?
-
-### Recognition and Engagement
-
-- [ ] Are non-code contributions (docs, triage, accessibility, testing, mentoring) acknowledged?
-- [ ] Are contributors kept informed about progress on their issues and PRs?
-- [ ] Are opportunities for continued participation visible and easy to find?
-- [ ] Is participation encouraged without unrealistic availability expectations or pressure?
+- [ ] Are first-time contributors welcomed and given clear setup/workflow context (including DCO guidance where applicable)?
+- [ ] Do reviews distinguish `[Required]` changes from `[Recommended]` and `[Optional]` suggestions?
+- [ ] Are non-code contributions acknowledged alongside code in notes, releases, and collaborator pathways?
 
 ---
 
-## 9. Reusable Examples and Templates
+## 9. Reusable Markdown Snippets and Examples
 
-The templates below are ready to copy and adapt to any repository's workflows. They use plain Markdown structure and text labels so they remain clear across terminals, GitHub UI, and assistive technologies.
+These adaptable Markdown snippets are ready to copy into repository docs, issue bodies, or pull requests using clear `<placeholders>`. They are plain-Markdown examples rather than repository-specific `.github/ISSUE_TEMPLATE/` configuration files.
 
-### 9.1 Beginner-Friendly Issue Template
+### 9.1 Adaptable Issue-Body Snippet
+
+Copy this into a GitHub issue body (the issue title goes into GitHub's separate title field):
 
 ```markdown
-## Title
-<!-- Concise, descriptive issue title summarizing the task. -->
-
 ## Problem
-<!-- What gap, bug, or documentation need does this issue address? -->
+<!-- What gap, defect, or documentation need does this issue address? -->
 
 ## Background
 <!-- Relevant context so someone new to the repository understands why this matters. -->
 
 ## Expected Outcome
-<!-- What will exist or work differently once this issue is resolved? -->
+<!-- What will exist or behave differently once this issue is resolved? -->
 
 ## Scope
 - **In scope:** <!-- Specific files, components, or tasks included. -->
@@ -402,65 +423,86 @@ The templates below are ready to copy and adapt to any repository's workflows. T
 - [ ] <!-- Documentation or tests updated, if applicable -->
 
 ## Prerequisites
-<!-- Tools, permissions, or background knowledge required (or state "None beyond basic Git/Markdown"). -->
+<!-- Tools, permissions, or background knowledge required (or "None beyond basic Git/Markdown"). -->
 
 ## References
 - <!-- Link to relevant file, line range, or prior discussion -->
 
 ## How to Ask Questions
-Comment directly on this issue or ask in `<project-chat-channel>` before starting if any requirement is unclear.
+Comment directly on this issue or ask in `<project-chat-channel>` before starting if any step or requirement is unclear.
 ```
 
-### 9.2 Asynchronous Contribution Proposal Template
+### 9.2 Standard README "How to Contribute" Snippet
+
+Technical Initiatives can adapt this snippet into `README.md` (replacing `<placeholders>` with repository-specific details):
 
 ```markdown
-## Proposal Title
-<!-- Clear, specific title describing the proposed change. -->
+## How to Contribute
+
+We welcome contributions of all kinds—including code, documentation, testing, bug reproduction, research, accessibility improvements, and community support. You do not need to attend live meetings to participate meaningfully.
+
+- **Find open tasks:** Browse our [issue tracker](<repo-issues-url>) for labeled tasks:
+  - [`good first issue`](<repo-issues-url>?q=is%3Aopen+label%3A%22good+first+issue%22) for small, self-contained starter tasks
+  - [`help wanted`](<repo-issues-url>?q=is%3Aopen+label%3A%22help+wanted%22) for broader code, `documentation`, `testing`, `research`, or `accessibility` needs
+- **Participate asynchronously:** Review open issues and PRs, leave feedback in threads, or share updates in `<async-discussion-channel-or-mailing-list>`. If you only have 20–30 minutes, feel free to verify a doc step, test a quickstart, and post what worked or failed directly on the relevant issue.
+- **Ask questions:** Comment directly on the issue you are interested in or ask in `<project-chat-channel>` (see our `<meeting-notes-url>` for past decisions and context).
+- **Project guidelines:** Before submitting a pull request, read our [Contributing Guide](<repo-contributing-url>) (including any commit/DCO sign-off requirements) and our [Code of Conduct](<repo-code-of-conduct-url>).
+```
+
+### 9.3 Asynchronous Contribution Proposal Snippet
+
+```markdown
+## Proposal Summary
+<!-- Clear, specific summary of the proposed change or improvement. -->
 
 ## Problem or Opportunity
-<!-- What issue, recurring friction, or improvement motivates this proposal? -->
+<!-- What friction, gap, or community need motivates this proposal? -->
 
 ## Proposed Approach
 <!-- Concrete description of what you plan to change or introduce. -->
 
 ## Expected Outcome
-<!-- How maintainers, contributors, or users will benefit if adopted. -->
+<!-- How adopters, contributors, or maintainers will benefit if adopted. -->
 
-## Relevant Discussion Links
+## Relevant Links
 - <!-- Related issues, PRs, meeting notes, or mailing-list threads -->
 
 ## Feedback Requested
 <!-- Specific questions you want maintainers or community members to weigh in on. -->
 
 ## Next Steps
-- **Feedback window:** <!-- Suggested date for async input before implementation begins -->
-- **Proposed follow-up:** <!-- Draft PR, follow-up issue, or agenda item -->
+- **Feedback window:** <!-- Suggested date for async comments before implementation begins -->
+- **Proposed follow-up:** <!-- Draft PR, follow-up issue, or optional agenda slot -->
 ```
 
-### 9.3 Constructive Pull Request Review Examples
-
-These examples illustrate practical ways to phrase common review comments; they are optional references rather than rigid scripts.
+### 9.4 Constructive Pull Request Review Examples
 
 - **Requesting a code change:**
-  > "`[Required]` In `parse_config()`, missing environment variables currently return `None`, which triggers an unhandled `AttributeError` on line 42. Could you add an explicit fallback or raise a clear configuration error message when the variable is unset?"
-- **Requesting documentation clarification:**
-  > "`[Recommended]` The installation section mentions running the verification script, but does not note whether Python 3.10+ is required. Adding the minimum supported version and an example command would help newcomers avoid setup errors."
-- **Asking for additional tests:**
-  > "`[Required]` The fix for relative path normalization looks good. Could you add a unit test covering Windows-style backslashes (`\`) so this behavior stays protected against regressions?"
-- **Explaining a blocking issue:**
-  > "`[Required]` Thanks for proposing this workflow update. Right now it grants `contents: write` permission across the whole job, which exceeds our repository's least-privilege workflow guidelines. Before we can merge, could you restrict `permissions` to `contents: read` at the workflow level?"
-- **Providing an optional suggestion:**
-  > "`[Optional]` Consider extracting these three repeated URL checks into a small loop for readability. Totally fine to merge as-is if you prefer to keep the diff minimal."
+  > "`[Required]` In `parse_config()`, missing environment variables currently return `None`, triggering an unhandled `AttributeError` on line 42. Could you add an explicit fallback or raise a clear error message when unset?"
+- **Requesting documentation clarity:**
+  > "`[Recommended]` The setup instructions reference the verification script without noting whether Python 3.11+ is required. Adding the minimum version and exact command would help newcomers avoid setup failures."
+- **Asking for tests:**
+  > "`[Required]` Thanks for fixing path normalization! Could you add a unit test covering Windows backslashes (`\`) so this stays protected against regressions?"
+- **Explaining a security/policy constraint:**
+  > "`[Required]` Thanks for proposing this GitHub Actions update. Right now it sets `contents: write` across the whole workflow. Before merging, could you scope `permissions` to `contents: read` at the top level to match least-privilege repository practices?"
+- **Offering a non-blocking suggestion:**
+  > "`[Optional]` Consider extracting these three repeated URL checks into a shared helper for readability. Happy to merge as-is if you prefer keeping the diff minimal."
 
 ---
 
 ## 10. Further Resources
 
-- [OpenSSF BEAR Working Group README](https://github.com/ossf/wg-bear)
-- [OpenSSF BEAR Working Group Contributing Guide](https://github.com/ossf/wg-bear/blob/main/CONTRIBUTING.md)
-- [OpenSSF BEAR Working Group Code of Conduct](https://github.com/ossf/wg-bear/blob/main/code-of-conduct.md)
-- [OpenSSF BEAR Working Group Technical Charter](https://github.com/ossf/wg-bear/blob/main/CHARTER.md)
-- [OpenSSF BEAR Working Group Roadmap](https://github.com/ossf/wg-bear/blob/main/Roadmap.md)
-- [Issue #8: Establish inclusive contribution guidelines for OpenSSF projects](https://github.com/ossf/wg-bear/issues/8)
-- [OpenSSF TAC Project Lifecycle Process](https://github.com/ossf/tac/blob/main/process/project-lifecycle.md)
-- [Open Source Security Foundation (OpenSSF)](https://openssf.org/)
+### OpenSSF and WG-BEAR Documentation
+
+- [Getting Started with OpenSSF](https://openssf.org/getinvolved/) — OpenSSF's newcomer hub covering onboarding tracks, working groups, community calendars, and Slack without requiring member affiliation (existing OpenSSF newcomer resource referenced in Issue #8 discussions).
+- [From Beginner to Builder: Understanding OpenSSF Community and Working Groups](https://openssf.org/blog/2025/08/08/from-beginner-to-builder-understanding-openssf-community-and-working-groups/) and [Your First Code Contribution](https://openssf.org/blog/2025/09/22/from-beginner-to-builder-your-first-code-contribution/) — Step-by-step OpenSSF walkthroughs on choosing groups and making a first pull request.
+- [OpenSSF Working Groups](https://openssf.org/community/openssf-working-groups/) and [OpenSSF Projects](https://openssf.org/projects/) — Overviews of active Working Groups, SIGs, and projects to help newcomers find an initiative that matches their interests.
+- [OpenSSF TAC DCO Guidance](https://github.com/ossf/tac/blob/main/dco.md) and [OpenSSF TAC Project Lifecycle Process](https://github.com/ossf/tac/blob/main/process/project-lifecycle.md) — Foundation-level guidance on Developer Certificate of Origin sign-offs and TAC project lifecycle governance.
+- [OpenSSF BEAR Working Group Issue #8](https://github.com/ossf/wg-bear/issues/8) — Originating issue capturing community discussion on entry barriers, async participation, and incremental TI adoption.
+- WG-BEAR example policies: [README](https://github.com/ossf/wg-bear), [CONTRIBUTING.md](https://github.com/ossf/wg-bear/blob/main/CONTRIBUTING.md), [Code of Conduct](https://github.com/ossf/wg-bear/blob/main/code-of-conduct.md), [Technical Charter](https://github.com/ossf/wg-bear/blob/main/CHARTER.md), [SECURITY.md](https://github.com/ossf/wg-bear/blob/main/SECURITY.md), and [Roadmap](https://github.com/ossf/wg-bear/blob/main/Roadmap.md).
+
+### Broader Open-Source Community Resources
+
+- [Open Source Guides: Building Welcoming Communities](https://opensource.guide/building-community/) — Practical maintainer advice on welcoming newcomers, labeling issues, sharing documentation, and delegating ownership.
+- [Open Source Guides: How to Contribute to Open Source](https://opensource.guide/how-to-contribute/) — Accessible introduction to issues, forks, pull requests, and reviews that TI maintainers can share directly with first-time contributors.
+- [CHAOSS Metrics Model: Community Welcomingness](https://chaoss.community/kb/metrics-model-community-welcomingness/) — Framework for reflecting on responsiveness, inclusive leadership, and newcomer experience (referenced here for qualitative reflection rather than scoring or leaderboards).

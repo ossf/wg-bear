@@ -4,6 +4,6 @@
 version = 1
 
 [[annotations]]
-path = "CHARTER.md"
+path = ["CHARTER.md", "docs/proposed-charter-tsc-to-tac.patch"]
 SPDX-FileCopyrightText = "OpenSSF BEAR Working Group contributors"
 SPDX-License-Identifier = "CC-BY-4.0"

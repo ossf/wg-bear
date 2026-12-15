@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: OpenSSF BEAR Working Group contributors -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Security
 
 Per the [Linux Foundation Vulnerability Disclosure Policy](https://www.linuxfoundation.org/security),

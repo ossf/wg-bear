@@ -70,4 +70,4 @@ Linux Foundation meetings involve participation by industry competitors, and it 
 
 ### Governance
 
-The [CHARTER.md](./CHARTER.md) outlines the scope and governance of our group activities.
+The [CHARTER.md](./CHARTER.md) outlines the scope and governance of our group activities, and the working group leads are listed under [Core Team](#core-team).

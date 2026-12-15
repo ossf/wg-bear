@@ -31,12 +31,6 @@ host panel discussions and meetups at industry conferences. Feel free to [reach 
 
 Every 2 weeks, Tuesday 11am EST. The meeting invite is available on the [public OSSF calendar](https://calendar.google.com/calendar?cid=czYzdm9lZmhwNWk5cGZsdGI1cTY3bmdwZXNAZ3JvdXAuY2FsZW5kYXIuZ29vZ2xlLmNvbQ)
 
-### Core Team
-
-1. [Marcela Melara](https://github.com/marcelamelara) (Intel)
-2. [Yesenia Yser](https://github.com/Cyber-JiuJiteria) (Microsoft)
-3. [Jay White](https://github.com/camaleon2016) (Microsoft)
-
 ### Special Interest Groups
 
 #### OpenSSF Africa
@@ -70,9 +64,43 @@ Missed a WG meeting or Community Office Hours session? Watch past sessions on ou
 
 Linux Foundation meetings involve participation by industry competitors, and it is the intention of the Linux Foundation to conduct all of its activities in accordance with applicable antitrust and competition laws. It is therefore extremely important that attendees adhere to meeting agendas, and be aware of, and not participate in, any activities that are prohibited under applicable US state, federal or foreign antitrust and competition laws.  Examples of types of actions that are prohibited at Linux Foundation meetings and in connection with Linux Foundation activities are described in the Linux Foundation Antitrust Policy available at [Linux Foundation Antitrust Policy](http://www.linuxfoundation.org/antitrust-policy) If you have questions about these matters, please contact your company counsel, or if you are a member of the Linux Foundation, feel free to contact Andrew Updegrove of the firm of Gesmer Updegrove LLP, which provides legal counsel to the Linux Foundation.
 
-### Governance
+## Governance
 
-The [CHARTER.md](./CHARTER.md) outlines the scope and governance of our group activities.
+The [Technical Charter](./CHARTER.md) outlines the scope, roles, quorum
+(50% of Collaborators), and [voting rules](./CHARTER.md#3-voting) for
+our Working Group. See
+[CHARTER.md §2](./CHARTER.md#2-technical-initiative-roles) for role
+definitions.
+
+### Lead / Co-lead(s)
+
+Per [CHARTER.md §2(a)](./CHARTER.md#2-technical-initiative-roles), the primary
+points of contact are:
+
+| Role | Name | Organization | GitHub |
+| :--- | :--- | :--- | :--- |
+| Lead | `TODO(chairs): confirm` | `TODO(chairs)` | `TODO(chairs)` |
+| Co-lead | `TODO(chairs): confirm` | `TODO(chairs)` | `TODO(chairs)` |
+
+### Core Team
+
+*Note: Individual governance roles for the Core Team below are pending chair
+confirmation.*
+
+1. [Marcela Melara](https://github.com/marcelamelara) (Intel)
+2. [Yesenia Yser](https://github.com/Cyber-JiuJiteria) (Microsoft)
+3. [Jay White](https://github.com/camaleon2016) (Microsoft)
+
+### Maintainers / Collaborators
+
+*Roster pending chair confirmation (`TODO(chairs)`). How this roster is
+tracked (for example, in a `MAINTAINERS.md` / `COLLABORATORS.md` file or via a
+GitHub team) is also pending chair decision.*
+
+| Role | Name | GitHub |
+| :--- | :--- | :--- |
+| Maintainer | `TODO(chairs): confirm` | `TODO(chairs)` |
+| Collaborator | `TODO(chairs): confirm` | `TODO(chairs)` |
 
 ## License
 

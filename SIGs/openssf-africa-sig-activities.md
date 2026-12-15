@@ -110,28 +110,31 @@ The **December 16, 2025** meeting notes record that there were **no votes agains
 
 ### 4.1 Africa Cyberfest
 
-The Africa SIG update presentation describes **Africa Cyberfest** as the first event officially sponsored by OpenSSF in the context of outreach and collaboration in Africa.
+**AfricaCyberFest** took place on **May 2, 2026, in Lagos, Nigeria**. The event page and programme document the event date and location, and the programme lists an OpenSSF session delivered by **Ejiro Oghenekome**.
 
-The presentation reports that this engagement resulted in a collaboration with the **University of Lagos** (see [Section 4.2](#42-university-of-lagos-unilag-collaboration)).
+The session, **“Securing Africa's Digital Infrastructure: Cybersecurity Challenges and Opportunities in Emerging Markets,”** introduced OpenSSF and the Africa SIG and discussed the role of open-source security in Africa's digital development ([event page](https://africacyberfest.com/); [programme](https://africacyberfest.com/poe/)).
 
-A blog documenting the event and the experience was produced. At the time of the presentation, the article had undergone review by contributors and the OpenSSF marketing team, with an updated version being prepared for publication.
+The OpenSSF recap, [“Representing OpenSSF at AfricaCyberFest”](https://openssf.org/blog/2026/07/21/representing-openssf-at-africacyberfest/), was **published on July 21, 2026**. It describes the event session and booth engagement, as well as a subsequent visit to the University of Lagos cybersecurity group. The recap reports that **about seven people joined the OpenSSF community** as a result of that visit. The recap does not state the date of the UNILAG follow-up visit, so that date remains unconfirmed.
 
-**Current status:** Awaiting confirmation of publication.
+**Current status:** AfricaCyberFest held; OpenSSF recap published. The date of the subsequent UNILAG visit remains unconfirmed.
 
 | Item | Status |
 |---|---|
-| Event sponsorship by OpenSSF | Described in presentation |
-| Collaboration outcome (UNILAG) | Described in presentation |
-| Blog article | Under review at time of presentation; publication status unconfirmed |
+| AfricaCyberFest event — May 2, 2026, Lagos | Completed ([event page](https://africacyberfest.com/); [programme](https://africacyberfest.com/poe/)) |
+| OpenSSF session by Ejiro Oghenekome | Listed in the event programme |
+| OpenSSF recap blog — July 21, 2026 | Published ([Representing OpenSSF at AfricaCyberFest](https://openssf.org/blog/2026/07/21/representing-openssf-at-africacyberfest/)) |
+| UNILAG follow-up visit | Reported in the recap; visit date not stated; about seven people reportedly joined the community |
 
 > [!NOTE]
-> **Evidence to add:** Published article URL; event date and location; confirmation of the resulting collaboration; any measurable outreach outcomes.
+> **Evidence to add:** Date of the UNILAG follow-up visit and any further measurable outreach outcomes, if confirmed. The reported figure of about seven new community members is sourced to the published OpenSSF recap.
 
 ---
 
 ### 4.2 University of Lagos (UNILAG) Collaboration
 
 The Africa SIG update presentation describes the **NitHub Cybersecurity Talent Showcase** as the capstone event concluding a **two-month beginner cybersecurity training programme** at the University of Lagos.
+
+The OpenSSF recap of AfricaCyberFest also documents a subsequent visit to the University of Lagos cybersecurity group and reports that about seven people joined the OpenSSF community as a result. The recap does not give the date of that visit. This follow-up visit is recorded separately from the NitHub showcase below; its date remains unconfirmed.
 
 #### Programme content
 
@@ -315,7 +318,9 @@ The table below records milestones drawn from the available BEAR meeting notes a
 | December 2, 2025 | Community feedback and voting process for the proposed SIG discussed | BEAR meeting notes — §3 |
 | December 16, 2025 | No votes against the OSSAfrica SIG proposal recorded; next steps agreed | BEAR meeting notes — §3 |
 | 2025 (date TBC) | African open-source cybersecurity research proposal raised; funding gap identified; David Wheeler suggested exploring alternative funding | Africa SIG presentation — §5 |
-| 2025 (date TBC) | Africa Cyberfest held — first OpenSSF-sponsored event in Africa; UNILAG collaboration initiated | Africa SIG presentation — §4 |
+| May 2, 2026 | AfricaCyberFest held in Lagos, Nigeria — OpenSSF-sponsored event; Ejiro Oghenekome presented “Securing Africa's Digital Infrastructure: Cybersecurity Challenges and Opportunities in Emerging Markets” | [Event page](https://africacyberfest.com/), [programme](https://africacyberfest.com/poe/) — §4 |
+| July 21, 2026 | OpenSSF published “Representing OpenSSF at AfricaCyberFest,” documenting the session, booth engagement, and subsequent UNILAG follow-up | [OpenSSF recap](https://openssf.org/blog/2026/07/21/representing-openssf-at-africacyberfest/) — §4 |
+| Date TBC | Follow-up visit to the University of Lagos cybersecurity group; the published recap reports that about seven people joined the OpenSSF community, but does not state the visit date | [OpenSSF recap](https://openssf.org/blog/2026/07/21/representing-openssf-at-africacyberfest/) — §§4.1–4.2 |
 | August 28–30, 2026 | PyCon Togo — Harmony listed as speaker (outcome awaiting confirmation) | Africa SIG presentation |
 | October 24, 2026 | KCD Nigeria — sponsorship and participation listed (outcome awaiting confirmation) | Africa SIG presentation |
 
@@ -394,9 +399,10 @@ Each activity should have a clear evidence trail before being reported as comple
 | Alternative funding exploration (suggested by David Wheeler) | 📋 Planned | Described in presentation | Confirm any funding approaches pursued |
 | Research partners or collaborators identified | ⏳ Awaiting Confirmation | Not yet documented | Identify and confirm potential partners |
 | **Section 4 — Community Activities** | | | |
-| Africa Cyberfest event | ⏳ Awaiting Confirmation | Described in presentation | Confirm event date, location, and outcomes |
-| Africa Cyberfest blog | ⏳ Awaiting Confirmation | Under review at time of presentation | Add published URL when available |
-| UNILAG NitHub Cybersecurity Talent Showcase | ⏳ Awaiting Confirmation | Described in presentation | Confirm event date, participant numbers, and outcomes |
+| AfricaCyberFest event | ✅ Completed | [Event page](https://africacyberfest.com/); [programme](https://africacyberfest.com/poe/); OpenSSF recap | No further action — event date, location, and programme documented |
+| AfricaCyberFest OpenSSF recap | ✅ Completed | [Representing OpenSSF at AfricaCyberFest](https://openssf.org/blog/2026/07/21/representing-openssf-at-africacyberfest/) — published July 21, 2026 | No further action — publication confirmed |
+| UNILAG follow-up visit | ⏳ Awaiting Confirmation | Published recap reports the visit and about seven people joining the community; visit date not stated | Confirm visit date and any further outcomes |
+| UNILAG NitHub Cybersecurity Talent Showcase | ⏳ Awaiting Confirmation | Described in presentation | Confirm showcase date, participant numbers, and outcomes |
 | David Wheeler virtual OpenSSF introduction | ⏳ Awaiting Confirmation | Described in presentation | Confirm delivery and any recording |
 | Students joining OpenSSF Slack | ⏳ Awaiting Confirmation | Described in presentation | Confirm number of students and continued participation |
 | LinkedIn contributor outreach posts | ⏳ Awaiting Confirmation | Posts described in presentation | Add post URLs, publication dates, and engagement figures |
@@ -433,6 +439,9 @@ Each activity should have a clear evidence trail before being reported as comple
 | 13 | LFX Mentorship Program | https://lfx.linuxfoundation.org/tools/mentorship/ |
 | 14 | OpenSSF TAC quarterly reports | https://github.com/ossf/tac/tree/main/TI-reports |
 | 15 | BEAR WG YouTube Playlist | https://youtube.com/playlist?list=PLVl2hFL_zAh-5YC3PnIbc14KDEYsgLYBs |
+| 16 | AfricaCyberFest 2026 event page | https://africacyberfest.com/ |
+| 17 | AfricaCyberFest 2026 programme | https://africacyberfest.com/poe/ |
+| 18 | OpenSSF recap — Representing OpenSSF at AfricaCyberFest (July 21, 2026) | https://openssf.org/blog/2026/07/21/representing-openssf-at-africacyberfest/ |
 
 ---
 

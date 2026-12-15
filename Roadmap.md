@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: OpenSSF BEAR Working Group contributors -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # OpenSSF BEAR WG Roadmap
 
 The WG is planning for the following focus areas and activities.

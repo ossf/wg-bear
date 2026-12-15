@@ -1,3 +1,5 @@
+<!-- SPDX-FileCopyrightText: OpenSSF BEAR Working Group contributors -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Belonging, Empowerment, Allyship and Representation (BEAR) for Open Source Developers
 
@@ -71,3 +73,18 @@ Linux Foundation meetings involve participation by industry competitors, and it 
 ### Governance
 
 The [CHARTER.md](./CHARTER.md) outlines the scope and governance of our group activities.
+
+## License
+
+Per [CHARTER.md §6](./CHARTER.md#6-intellectual-property-policy),
+contributions in this repository are licensed according to artifact type:
+
+* **Code:** [Apache License 2.0](./LICENSES/Apache-2.0.txt) (`Apache-2.0`;
+  also in [LICENSE](./LICENSE))
+* **Documentation:** [Creative Commons Attribution 4.0
+  International](./LICENSES/CC-BY-4.0.txt) (`CC-BY-4.0`)
+* **Data:** [Community Data License Agreement – Permissive
+  1.0](./LICENSES/CDLA-Permissive-1.0.txt) (`CDLA-Permissive-1.0`)
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md#licensing-and-spdx-identifiers) for
+per-file SPDX header requirements.

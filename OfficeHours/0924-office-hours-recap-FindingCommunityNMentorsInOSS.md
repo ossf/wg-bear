@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: OpenSSF BEAR Working Group contributors -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Finding Community & Mentors in Open Source
 DEI WG Community Office Hour - 09-26-2024
 

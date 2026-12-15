@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: OpenSSF BEAR Working Group contributors -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Contributing to the OpenSSF BEAR Working Group
 
 Welcome! We're excited that you're interested in contributing to the Belonging, Empowerment, Allyship and Representation (BEAR) Working Group. We aim to create a supportive, inclusive environment where everyone can thrive and make meaningful contributions.
@@ -36,6 +39,31 @@ We value all contributions, from improving documentation to participating in dis
 - All PRs are reviewed by maintainers.
 - Ensure your PR is well-documented and follows project guidelines.
 - Be open to feedback and ready to make improvements.
+
+## Licensing and SPDX identifiers
+
+Per [CHARTER.md §6](./CHARTER.md#6-intellectual-property-policy),
+contributions to this repository are licensed by artifact type:
+
+- **Code:** Apache License 2.0 (`Apache-2.0`)
+- **Documentation:** Creative Commons Attribution 4.0 International
+  (`CC-BY-4.0`)
+- **Data:** Community Data License Agreement – Permissive 1.0
+  (`CDLA-Permissive-1.0`)
+
+All contributed files should include `SPDX-FileCopyrightText` and
+`SPDX-License-Identifier` headers (or be covered in
+[`REUSE.toml`](./REUSE.toml) when a file format does not allow inline
+comments). For example, at the top of a Markdown document:
+
+```markdown
+<!-- SPDX-FileCopyrightText: <Year> <Copyright Holder> -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+```
+
+For code or configuration files, use the appropriate comment syntax with
+`Apache-2.0`, and for data files use `CDLA-Permissive-1.0`. Canonical license
+texts are stored in [`LICENSES/`](./LICENSES/).
 
 ## Code of Conduct
 

@@ -1,3 +1,6 @@
+<!-- SPDX-FileCopyrightText: OpenSSF BEAR Working Group contributors -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+
 # Title: `"<Title Here>"` - BEAR WG Community Office Hour
 
 ## Summary

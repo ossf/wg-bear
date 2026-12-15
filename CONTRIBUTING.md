@@ -20,6 +20,8 @@ We value all contributions, from improving documentation to participating in dis
 
 ### 2. Report Issues or Suggest Enhancements
 
+For suspected vulnerabilities in an OpenSSF project, follow the [private reporting instructions](./SECURITY.md).
+
 - Use the [GitHub Issues](https://github.com/ossf/wg-bear/issues) tab to report problems or suggest ideas.
 - Follow our issue template to provide clear and detailed information.
 

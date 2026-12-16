@@ -1,0 +1,1941 @@
+{
+  "metadata": {
+    "generated_at": "2026-12-16T09:52:32.007756+00:00",
+    "python_version": "3.10.11",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "sample_count": 6,
+    "unique_dependency_versions_analyzed": 81,
+    "unique_github_repos_queried": 68
+  },
+  "packages": [
+    {
+      "package": "fastapi",
+      "extra_name": "standard",
+      "default_root_version": "0.162.5",
+      "extra_root_version": "0.162.5",
+      "default": {
+        "metrics": {
+          "dependency_count": 11,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 11,
+          "scorecard_indexed_count": 8,
+          "scorecard_coverage_pct": 72.7,
+          "mean_scorecard": 6.84,
+          "median_scorecard": 6.8,
+          "min_scorecard": 5.1
+        },
+        "dependencies": [
+          {
+            "name": "annotated-doc",
+            "version": "0.0.6",
+            "github_repo": "github.com/fastapi/annotated-doc",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "annotated-types",
+            "version": "0.8.0",
+            "github_repo": "github.com/annotated-types/annotated-types",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.2,
+            "vulnerabilities": []
+          },
+          {
+            "name": "anyio",
+            "version": "4.16.0",
+            "github_repo": "github.com/agronholm/anyio",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "exceptiongroup",
+            "version": "1.3.2",
+            "github_repo": "github.com/agronholm/exceptiongroup",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "idna",
+            "version": "3.22",
+            "github_repo": "github.com/kjd/idna",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-api",
+            "version": "1.46.1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic",
+            "version": "2.14.4",
+            "github_repo": "github.com/pydantic/pydantic",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic-core",
+            "version": "2.50.5",
+            "github_repo": "github.com/pydantic/pydantic",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "starlette",
+            "version": "1.7.0",
+            "github_repo": "github.com/kludex/starlette",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-inspection",
+            "version": "0.4.5",
+            "github_repo": "github.com/pydantic/typing-inspection",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "extra": {
+        "metrics": {
+          "dependency_count": 60,
+          "vulnerable_dependency_count": 1,
+          "total_vulnerabilities": 2,
+          "unique_vulnerability_ids": [
+            "GHSA-45c3-73f7-pv4m",
+            "GHSA-vvf4-9x63-8xvv"
+          ],
+          "identifiable_github_repos": 56,
+          "scorecard_indexed_count": 39,
+          "scorecard_coverage_pct": 65.0,
+          "mean_scorecard": 6.63,
+          "median_scorecard": 6.8,
+          "min_scorecard": 3.3
+        },
+        "dependencies": [
+          {
+            "name": "agent-detector",
+            "version": "2.0.0",
+            "github_repo": "github.com/patrick91/agent-detector",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "annotated-doc",
+            "version": "0.0.6",
+            "github_repo": "github.com/fastapi/annotated-doc",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "annotated-types",
+            "version": "0.8.0",
+            "github_repo": "github.com/annotated-types/annotated-types",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.2,
+            "vulnerabilities": []
+          },
+          {
+            "name": "anyio",
+            "version": "4.16.0",
+            "github_repo": "github.com/agronholm/anyio",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "certifi",
+            "version": "2026.11.20",
+            "github_repo": "github.com/certifi/python-certifi",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "charset-normalizer",
+            "version": "3.5.3",
+            "github_repo": "github.com/jawah/charset_normalizer",
+            "scorecard_status": "ok",
+            "scorecard_score": 9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click",
+            "version": "8.5.1",
+            "github_repo": "github.com/pallets/click",
+            "scorecard_status": "ok",
+            "scorecard_score": 7.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "colorama",
+            "version": "0.4.6",
+            "github_repo": "github.com/tartley/colorama",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "detect-installer",
+            "version": "0.2.1",
+            "github_repo": null,
+            "scorecard_status": "no_github_repo",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "dnspython",
+            "version": "2.8.0",
+            "github_repo": "github.com/rthalley/dnspython",
+            "scorecard_status": "ok",
+            "scorecard_score": 6,
+            "vulnerabilities": [
+              {
+                "id": "GHSA-45c3-73f7-pv4m",
+                "aliases": [
+                  "CVE-2026-114605"
+                ],
+                "summary": "dnspython dns.name.from_wire_parser() excessive CPU use",
+                "severity": "HIGH"
+              },
+              {
+                "id": "GHSA-vvf4-9x63-8xvv",
+                "aliases": [
+                  "CVE-2026-128089"
+                ],
+                "summary": "dnspython has excessive memory and CPU use",
+                "severity": "HIGH"
+              }
+            ]
+          },
+          {
+            "name": "email-validator",
+            "version": "2.4.0",
+            "github_repo": "github.com/joshdata/python-email-validator",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "exceptiongroup",
+            "version": "1.3.2",
+            "github_repo": "github.com/agronholm/exceptiongroup",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "fastapi-cli",
+            "version": "0.0.33",
+            "github_repo": "github.com/fastapi/fastapi-cli",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "fastapi-cloud-cli",
+            "version": "0.28.0",
+            "github_repo": "github.com/fastapilabs/fastapi-cloud-cli",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "fastar",
+            "version": "0.12.0",
+            "github_repo": "github.com/doctorjohn/fastar",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "googleapis-common-protos",
+            "version": "1.76.0",
+            "github_repo": "github.com/googleapis/google-cloud-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "h11",
+            "version": "0.16.0",
+            "github_repo": "github.com/python-hyper/h11",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "httpcore",
+            "version": "1.0.9",
+            "github_repo": "github.com/encode/httpcore",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "httpcore2",
+            "version": "2.14.0",
+            "github_repo": "github.com/pydantic/httpx2",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "httptools",
+            "version": "0.9.0",
+            "github_repo": "github.com/magicstack/httptools",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "httpx",
+            "version": "0.29.0",
+            "github_repo": "github.com/encode/httpx",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "httpx2",
+            "version": "2.14.0",
+            "github_repo": "github.com/pydantic/httpx2",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "idna",
+            "version": "3.22",
+            "github_repo": "github.com/kjd/idna",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "jinja2",
+            "version": "3.1.6",
+            "github_repo": "github.com/pallets/jinja",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "markdown-it-py",
+            "version": "4.3.0",
+            "github_repo": "github.com/executablebooks/markdown-it-py",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "markupsafe",
+            "version": "3.0.4",
+            "github_repo": "github.com/pallets/markupsafe",
+            "scorecard_status": "ok",
+            "scorecard_score": 7.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "mdurl",
+            "version": "0.1.2",
+            "github_repo": "github.com/executablebooks/mdurl",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-api",
+            "version": "1.46.1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-exporter-http-transport",
+            "version": "0.67b1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-exporter-otlp-common",
+            "version": "0.67b1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-exporter-otlp-proto-common",
+            "version": "1.46.1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-exporter-otlp-proto-http",
+            "version": "1.46.1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-proto",
+            "version": "1.46.1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-sdk",
+            "version": "1.46.1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "opentelemetry-semantic-conventions",
+            "version": "0.67b1",
+            "github_repo": "github.com/open-telemetry/opentelemetry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "protobuf",
+            "version": "7.37.0",
+            "github_repo": null,
+            "scorecard_status": "no_github_repo",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic",
+            "version": "2.14.4",
+            "github_repo": "github.com/pydantic/pydantic",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic-core",
+            "version": "2.50.5",
+            "github_repo": "github.com/pydantic/pydantic",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic-extra-types",
+            "version": "2.11.1",
+            "github_repo": "github.com/pydantic/pydantic-extra-types",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic-settings",
+            "version": "2.15.0",
+            "github_repo": "github.com/pydantic/pydantic-settings",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pygments",
+            "version": "2.21.0",
+            "github_repo": "github.com/pygments/pygments",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.2,
+            "vulnerabilities": []
+          },
+          {
+            "name": "python-dotenv",
+            "version": "1.2.4",
+            "github_repo": "github.com/theskumar/python-dotenv",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.5,
+            "vulnerabilities": []
+          },
+          {
+            "name": "python-multipart",
+            "version": "0.0.32",
+            "github_repo": "github.com/kludex/python-multipart",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pyyaml",
+            "version": "6.0.5",
+            "github_repo": "github.com/yaml/pyyaml",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "requests",
+            "version": "2.34.2",
+            "github_repo": "github.com/psf/requests",
+            "scorecard_status": "ok",
+            "scorecard_score": 7.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "rich",
+            "version": "15.0.0",
+            "github_repo": "github.com/textualize/rich",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "rich-toolkit",
+            "version": "0.20.6",
+            "github_repo": null,
+            "scorecard_status": "no_github_repo",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "rignore",
+            "version": "0.8.1",
+            "github_repo": null,
+            "scorecard_status": "no_github_repo",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "sentry-sdk",
+            "version": "3.1.0",
+            "github_repo": "github.com/getsentry/sentry-python",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "shellingham",
+            "version": "1.5.4",
+            "github_repo": "github.com/sarugaku/shellingham",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "starlette",
+            "version": "1.7.0",
+            "github_repo": "github.com/kludex/starlette",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "tomli",
+            "version": "2.5.0",
+            "github_repo": "github.com/hukkin/tomli",
+            "scorecard_status": "ok",
+            "scorecard_score": 7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "truststore",
+            "version": "0.10.5",
+            "github_repo": "github.com/sethmlarson/truststore",
+            "scorecard_status": "ok",
+            "scorecard_score": 7.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typer",
+            "version": "0.29.1",
+            "github_repo": "github.com/fastapi/typer",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-inspection",
+            "version": "0.4.5",
+            "github_repo": "github.com/pydantic/typing-inspection",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "urllib3",
+            "version": "2.8.1",
+            "github_repo": "github.com/urllib3/urllib3",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.6,
+            "vulnerabilities": []
+          },
+          {
+            "name": "uvicorn",
+            "version": "0.54.0",
+            "github_repo": "github.com/kludex/uvicorn",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "watchfiles",
+            "version": "1.3.0",
+            "github_repo": "github.com/samuelcolvin/watchfiles",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "websockets",
+            "version": "16.1.1",
+            "github_repo": "github.com/python-websockets/websockets",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.5,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "comparison": {
+        "dependency_delta": 49,
+        "dependency_increase_pct": 445.5,
+        "added_dependencies": [
+          {
+            "name": "agent-detector",
+            "version": "2.0.0"
+          },
+          {
+            "name": "certifi",
+            "version": "2026.11.20"
+          },
+          {
+            "name": "charset-normalizer",
+            "version": "3.5.3"
+          },
+          {
+            "name": "click",
+            "version": "8.5.1"
+          },
+          {
+            "name": "colorama",
+            "version": "0.4.6"
+          },
+          {
+            "name": "detect-installer",
+            "version": "0.2.1"
+          },
+          {
+            "name": "dnspython",
+            "version": "2.8.0"
+          },
+          {
+            "name": "email-validator",
+            "version": "2.4.0"
+          },
+          {
+            "name": "fastapi-cli",
+            "version": "0.0.33"
+          },
+          {
+            "name": "fastapi-cloud-cli",
+            "version": "0.28.0"
+          },
+          {
+            "name": "fastar",
+            "version": "0.12.0"
+          },
+          {
+            "name": "googleapis-common-protos",
+            "version": "1.76.0"
+          },
+          {
+            "name": "h11",
+            "version": "0.16.0"
+          },
+          {
+            "name": "httpcore",
+            "version": "1.0.9"
+          },
+          {
+            "name": "httpcore2",
+            "version": "2.14.0"
+          },
+          {
+            "name": "httptools",
+            "version": "0.9.0"
+          },
+          {
+            "name": "httpx",
+            "version": "0.29.0"
+          },
+          {
+            "name": "httpx2",
+            "version": "2.14.0"
+          },
+          {
+            "name": "jinja2",
+            "version": "3.1.6"
+          },
+          {
+            "name": "markdown-it-py",
+            "version": "4.3.0"
+          },
+          {
+            "name": "markupsafe",
+            "version": "3.0.4"
+          },
+          {
+            "name": "mdurl",
+            "version": "0.1.2"
+          },
+          {
+            "name": "opentelemetry-exporter-http-transport",
+            "version": "0.67b1"
+          },
+          {
+            "name": "opentelemetry-exporter-otlp-common",
+            "version": "0.67b1"
+          },
+          {
+            "name": "opentelemetry-exporter-otlp-proto-common",
+            "version": "1.46.1"
+          },
+          {
+            "name": "opentelemetry-exporter-otlp-proto-http",
+            "version": "1.46.1"
+          },
+          {
+            "name": "opentelemetry-proto",
+            "version": "1.46.1"
+          },
+          {
+            "name": "opentelemetry-sdk",
+            "version": "1.46.1"
+          },
+          {
+            "name": "opentelemetry-semantic-conventions",
+            "version": "0.67b1"
+          },
+          {
+            "name": "protobuf",
+            "version": "7.37.0"
+          },
+          {
+            "name": "pydantic-extra-types",
+            "version": "2.11.1"
+          },
+          {
+            "name": "pydantic-settings",
+            "version": "2.15.0"
+          },
+          {
+            "name": "pygments",
+            "version": "2.21.0"
+          },
+          {
+            "name": "python-dotenv",
+            "version": "1.2.4"
+          },
+          {
+            "name": "python-multipart",
+            "version": "0.0.32"
+          },
+          {
+            "name": "pyyaml",
+            "version": "6.0.5"
+          },
+          {
+            "name": "requests",
+            "version": "2.34.2"
+          },
+          {
+            "name": "rich",
+            "version": "15.0.0"
+          },
+          {
+            "name": "rich-toolkit",
+            "version": "0.20.6"
+          },
+          {
+            "name": "rignore",
+            "version": "0.8.1"
+          },
+          {
+            "name": "sentry-sdk",
+            "version": "3.1.0"
+          },
+          {
+            "name": "shellingham",
+            "version": "1.5.4"
+          },
+          {
+            "name": "tomli",
+            "version": "2.5.0"
+          },
+          {
+            "name": "truststore",
+            "version": "0.10.5"
+          },
+          {
+            "name": "typer",
+            "version": "0.29.1"
+          },
+          {
+            "name": "urllib3",
+            "version": "2.8.1"
+          },
+          {
+            "name": "uvicorn",
+            "version": "0.54.0"
+          },
+          {
+            "name": "watchfiles",
+            "version": "1.3.0"
+          },
+          {
+            "name": "websockets",
+            "version": "16.1.1"
+          }
+        ],
+        "removed_dependencies": [],
+        "version_changed_dependencies": [],
+        "added_vulnerability_ids": [
+          "GHSA-45c3-73f7-pv4m",
+          "GHSA-vvf4-9x63-8xvv"
+        ],
+        "vulnerability_delta": 2,
+        "mean_scorecard_delta": -0.21,
+        "min_scorecard_delta": -1.8,
+        "added_low_scorecard_dependencies_lt_5": [
+          {
+            "name": "colorama",
+            "version": "0.4.6",
+            "github_repo": "github.com/tartley/colorama",
+            "scorecard_score": 4.1
+          },
+          {
+            "name": "h11",
+            "version": "0.16.0",
+            "github_repo": "github.com/python-hyper/h11",
+            "scorecard_score": 4.4
+          },
+          {
+            "name": "httpcore",
+            "version": "1.0.9",
+            "github_repo": "github.com/encode/httpcore",
+            "scorecard_score": 4.7
+          },
+          {
+            "name": "mdurl",
+            "version": "0.1.2",
+            "github_repo": "github.com/executablebooks/mdurl",
+            "scorecard_score": 3.4
+          },
+          {
+            "name": "shellingham",
+            "version": "1.5.4",
+            "github_repo": "github.com/sarugaku/shellingham",
+            "scorecard_score": 3.3
+          }
+        ],
+        "added_without_scorecard": [
+          {
+            "name": "agent-detector",
+            "version": "2.0.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "detect-installer",
+            "version": "0.2.1",
+            "reason": "no_github_repo"
+          },
+          {
+            "name": "email-validator",
+            "version": "2.4.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "fastapi-cli",
+            "version": "0.0.33",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "fastapi-cloud-cli",
+            "version": "0.28.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "fastar",
+            "version": "0.12.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "httpcore2",
+            "version": "2.14.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "httptools",
+            "version": "0.9.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "httpx2",
+            "version": "2.14.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "protobuf",
+            "version": "7.37.0",
+            "reason": "no_github_repo"
+          },
+          {
+            "name": "pydantic-extra-types",
+            "version": "2.11.1",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "pydantic-settings",
+            "version": "2.15.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "python-multipart",
+            "version": "0.0.32",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "rich",
+            "version": "15.0.0",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "rich-toolkit",
+            "version": "0.20.6",
+            "reason": "no_github_repo"
+          },
+          {
+            "name": "rignore",
+            "version": "0.8.1",
+            "reason": "no_github_repo"
+          },
+          {
+            "name": "typer",
+            "version": "0.29.1",
+            "reason": "not_indexed"
+          },
+          {
+            "name": "uvicorn",
+            "version": "0.54.0",
+            "reason": "not_indexed"
+          }
+        ]
+      }
+    },
+    {
+      "package": "httpx",
+      "extra_name": "http2",
+      "default_root_version": "0.29.0",
+      "extra_root_version": "0.29.0",
+      "default": {
+        "metrics": {
+          "dependency_count": 7,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 7,
+          "scorecard_indexed_count": 7,
+          "scorecard_coverage_pct": 100.0,
+          "mean_scorecard": 6.24,
+          "median_scorecard": 5.4,
+          "min_scorecard": 4.4
+        },
+        "dependencies": [
+          {
+            "name": "anyio",
+            "version": "4.16.0",
+            "github_repo": "github.com/agronholm/anyio",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "certifi",
+            "version": "2026.11.20",
+            "github_repo": "github.com/certifi/python-certifi",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "exceptiongroup",
+            "version": "1.3.2",
+            "github_repo": "github.com/agronholm/exceptiongroup",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "h11",
+            "version": "0.16.0",
+            "github_repo": "github.com/python-hyper/h11",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "httpcore",
+            "version": "1.0.9",
+            "github_repo": "github.com/encode/httpcore",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "idna",
+            "version": "3.22",
+            "github_repo": "github.com/kjd/idna",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "extra": {
+        "metrics": {
+          "dependency_count": 10,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 10,
+          "scorecard_indexed_count": 10,
+          "scorecard_coverage_pct": 100.0,
+          "mean_scorecard": 5.49,
+          "median_scorecard": 4.9,
+          "min_scorecard": 3.3
+        },
+        "dependencies": [
+          {
+            "name": "anyio",
+            "version": "4.16.0",
+            "github_repo": "github.com/agronholm/anyio",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "certifi",
+            "version": "2026.11.20",
+            "github_repo": "github.com/certifi/python-certifi",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "exceptiongroup",
+            "version": "1.3.2",
+            "github_repo": "github.com/agronholm/exceptiongroup",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "h11",
+            "version": "0.16.0",
+            "github_repo": "github.com/python-hyper/h11",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.4,
+            "vulnerabilities": []
+          },
+          {
+            "name": "h2",
+            "version": "4.4.1",
+            "github_repo": "github.com/python-hyper/h2",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "hpack",
+            "version": "4.2.0",
+            "github_repo": "github.com/python-hyper/hpack",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "httpcore",
+            "version": "1.0.9",
+            "github_repo": "github.com/encode/httpcore",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "hyperframe",
+            "version": "6.1.0",
+            "github_repo": "github.com/python-hyper/hyperframe",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "idna",
+            "version": "3.22",
+            "github_repo": "github.com/kjd/idna",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "comparison": {
+        "dependency_delta": 3,
+        "dependency_increase_pct": 42.9,
+        "added_dependencies": [
+          {
+            "name": "h2",
+            "version": "4.4.1"
+          },
+          {
+            "name": "hpack",
+            "version": "4.2.0"
+          },
+          {
+            "name": "hyperframe",
+            "version": "6.1.0"
+          }
+        ],
+        "removed_dependencies": [],
+        "version_changed_dependencies": [],
+        "added_vulnerability_ids": [],
+        "vulnerability_delta": 0,
+        "mean_scorecard_delta": -0.75,
+        "min_scorecard_delta": -1.1,
+        "added_low_scorecard_dependencies_lt_5": [
+          {
+            "name": "h2",
+            "version": "4.4.1",
+            "github_repo": "github.com/python-hyper/h2",
+            "scorecard_score": 4.1
+          },
+          {
+            "name": "hpack",
+            "version": "4.2.0",
+            "github_repo": "github.com/python-hyper/hpack",
+            "scorecard_score": 3.8
+          },
+          {
+            "name": "hyperframe",
+            "version": "6.1.0",
+            "github_repo": "github.com/python-hyper/hyperframe",
+            "scorecard_score": 3.3
+          }
+        ],
+        "added_without_scorecard": []
+      }
+    },
+    {
+      "package": "requests",
+      "extra_name": "socks",
+      "default_root_version": "2.34.2",
+      "extra_root_version": "2.34.2",
+      "default": {
+        "metrics": {
+          "dependency_count": 4,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 4,
+          "scorecard_indexed_count": 4,
+          "scorecard_coverage_pct": 100.0,
+          "mean_scorecard": 8.25,
+          "median_scorecard": 8.65,
+          "min_scorecard": 6.7
+        },
+        "dependencies": [
+          {
+            "name": "certifi",
+            "version": "2026.11.20",
+            "github_repo": "github.com/certifi/python-certifi",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "charset-normalizer",
+            "version": "3.5.3",
+            "github_repo": "github.com/jawah/charset_normalizer",
+            "scorecard_status": "ok",
+            "scorecard_score": 9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "idna",
+            "version": "3.22",
+            "github_repo": "github.com/kjd/idna",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "urllib3",
+            "version": "2.8.1",
+            "github_repo": "github.com/urllib3/urllib3",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.6,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "extra": {
+        "metrics": {
+          "dependency_count": 5,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 5,
+          "scorecard_indexed_count": 4,
+          "scorecard_coverage_pct": 80.0,
+          "mean_scorecard": 8.25,
+          "median_scorecard": 8.65,
+          "min_scorecard": 6.7
+        },
+        "dependencies": [
+          {
+            "name": "certifi",
+            "version": "2026.11.20",
+            "github_repo": "github.com/certifi/python-certifi",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "charset-normalizer",
+            "version": "3.5.3",
+            "github_repo": "github.com/jawah/charset_normalizer",
+            "scorecard_status": "ok",
+            "scorecard_score": 9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "idna",
+            "version": "3.22",
+            "github_repo": "github.com/kjd/idna",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pysocks",
+            "version": "1.7.1",
+            "github_repo": "github.com/anorov/pysocks",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "urllib3",
+            "version": "2.8.1",
+            "github_repo": "github.com/urllib3/urllib3",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.6,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "comparison": {
+        "dependency_delta": 1,
+        "dependency_increase_pct": 25.0,
+        "added_dependencies": [
+          {
+            "name": "pysocks",
+            "version": "1.7.1"
+          }
+        ],
+        "removed_dependencies": [],
+        "version_changed_dependencies": [],
+        "added_vulnerability_ids": [],
+        "vulnerability_delta": 0,
+        "mean_scorecard_delta": 0.0,
+        "min_scorecard_delta": 0.0,
+        "added_low_scorecard_dependencies_lt_5": [],
+        "added_without_scorecard": [
+          {
+            "name": "pysocks",
+            "version": "1.7.1",
+            "reason": "not_indexed"
+          }
+        ]
+      }
+    },
+    {
+      "package": "pydantic",
+      "extra_name": "email",
+      "default_root_version": "2.14.4",
+      "extra_root_version": "2.14.4",
+      "default": {
+        "metrics": {
+          "dependency_count": 4,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 4,
+          "scorecard_indexed_count": 3,
+          "scorecard_coverage_pct": 75.0,
+          "mean_scorecard": 6.9,
+          "median_scorecard": 6.8,
+          "min_scorecard": 5.2
+        },
+        "dependencies": [
+          {
+            "name": "annotated-types",
+            "version": "0.8.0",
+            "github_repo": "github.com/annotated-types/annotated-types",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.2,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic-core",
+            "version": "2.50.5",
+            "github_repo": "github.com/pydantic/pydantic",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-inspection",
+            "version": "0.4.5",
+            "github_repo": "github.com/pydantic/typing-inspection",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "extra": {
+        "metrics": {
+          "dependency_count": 7,
+          "vulnerable_dependency_count": 1,
+          "total_vulnerabilities": 2,
+          "unique_vulnerability_ids": [
+            "GHSA-45c3-73f7-pv4m",
+            "GHSA-vvf4-9x63-8xvv"
+          ],
+          "identifiable_github_repos": 7,
+          "scorecard_indexed_count": 5,
+          "scorecard_coverage_pct": 71.4,
+          "mean_scorecard": 7.08,
+          "median_scorecard": 6.8,
+          "min_scorecard": 5.2
+        },
+        "dependencies": [
+          {
+            "name": "annotated-types",
+            "version": "0.8.0",
+            "github_repo": "github.com/annotated-types/annotated-types",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.2,
+            "vulnerabilities": []
+          },
+          {
+            "name": "dnspython",
+            "version": "2.8.0",
+            "github_repo": "github.com/rthalley/dnspython",
+            "scorecard_status": "ok",
+            "scorecard_score": 6,
+            "vulnerabilities": [
+              {
+                "id": "GHSA-45c3-73f7-pv4m",
+                "aliases": [
+                  "CVE-2026-114605"
+                ],
+                "summary": "dnspython dns.name.from_wire_parser() excessive CPU use",
+                "severity": "HIGH"
+              },
+              {
+                "id": "GHSA-vvf4-9x63-8xvv",
+                "aliases": [
+                  "CVE-2026-128089"
+                ],
+                "summary": "dnspython has excessive memory and CPU use",
+                "severity": "HIGH"
+              }
+            ]
+          },
+          {
+            "name": "email-validator",
+            "version": "2.4.0",
+            "github_repo": "github.com/joshdata/python-email-validator",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "idna",
+            "version": "3.22",
+            "github_repo": "github.com/kjd/idna",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "pydantic-core",
+            "version": "2.50.5",
+            "github_repo": "github.com/pydantic/pydantic",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-inspection",
+            "version": "0.4.5",
+            "github_repo": "github.com/pydantic/typing-inspection",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "comparison": {
+        "dependency_delta": 3,
+        "dependency_increase_pct": 75.0,
+        "added_dependencies": [
+          {
+            "name": "dnspython",
+            "version": "2.8.0"
+          },
+          {
+            "name": "email-validator",
+            "version": "2.4.0"
+          },
+          {
+            "name": "idna",
+            "version": "3.22"
+          }
+        ],
+        "removed_dependencies": [],
+        "version_changed_dependencies": [],
+        "added_vulnerability_ids": [
+          "GHSA-45c3-73f7-pv4m",
+          "GHSA-vvf4-9x63-8xvv"
+        ],
+        "vulnerability_delta": 2,
+        "mean_scorecard_delta": 0.18,
+        "min_scorecard_delta": 0.0,
+        "added_low_scorecard_dependencies_lt_5": [],
+        "added_without_scorecard": [
+          {
+            "name": "email-validator",
+            "version": "2.4.0",
+            "reason": "not_indexed"
+          }
+        ]
+      }
+    },
+    {
+      "package": "sqlalchemy",
+      "extra_name": "asyncio",
+      "default_root_version": "2.0.59",
+      "extra_root_version": "2.0.59",
+      "default": {
+        "metrics": {
+          "dependency_count": 2,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 2,
+          "scorecard_indexed_count": 2,
+          "scorecard_coverage_pct": 100.0,
+          "mean_scorecard": 6.7,
+          "median_scorecard": 6.7,
+          "min_scorecard": 4.7
+        },
+        "dependencies": [
+          {
+            "name": "greenlet",
+            "version": "3.5.6",
+            "github_repo": "github.com/python-greenlet/greenlet",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "extra": {
+        "metrics": {
+          "dependency_count": 2,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 2,
+          "scorecard_indexed_count": 2,
+          "scorecard_coverage_pct": 100.0,
+          "mean_scorecard": 6.7,
+          "median_scorecard": 6.7,
+          "min_scorecard": 4.7
+        },
+        "dependencies": [
+          {
+            "name": "greenlet",
+            "version": "3.5.6",
+            "github_repo": "github.com/python-greenlet/greenlet",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "comparison": {
+        "dependency_delta": 0,
+        "dependency_increase_pct": 0.0,
+        "added_dependencies": [],
+        "removed_dependencies": [],
+        "version_changed_dependencies": [],
+        "added_vulnerability_ids": [],
+        "vulnerability_delta": 0,
+        "mean_scorecard_delta": 0.0,
+        "min_scorecard_delta": 0.0,
+        "added_low_scorecard_dependencies_lt_5": [],
+        "added_without_scorecard": []
+      }
+    },
+    {
+      "package": "celery",
+      "extra_name": "redis",
+      "default_root_version": "5.7.0",
+      "extra_root_version": "5.7.0",
+      "default": {
+        "metrics": {
+          "dependency_count": 16,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 16,
+          "scorecard_indexed_count": 14,
+          "scorecard_coverage_pct": 87.5,
+          "mean_scorecard": 5.61,
+          "median_scorecard": 5.85,
+          "min_scorecard": 2.2
+        },
+        "dependencies": [
+          {
+            "name": "amqp",
+            "version": "5.4.2",
+            "github_repo": "github.com/celery/py-amqp",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "billiard",
+            "version": "4.3.2",
+            "github_repo": "github.com/celery/billiard",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.5,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click",
+            "version": "8.5.1",
+            "github_repo": "github.com/pallets/click",
+            "scorecard_status": "ok",
+            "scorecard_score": 7.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click-didyoumean",
+            "version": "0.3.1",
+            "github_repo": "github.com/click-contrib/click-didyoumean",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click-plugins",
+            "version": "1.1.1.2",
+            "github_repo": "github.com/click-contrib/click-plugins",
+            "scorecard_status": "ok",
+            "scorecard_score": 2.2,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click-repl",
+            "version": "0.4.1",
+            "github_repo": "github.com/click-contrib/click-repl",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "exceptiongroup",
+            "version": "1.3.2",
+            "github_repo": "github.com/agronholm/exceptiongroup",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "kombu",
+            "version": "5.7.0",
+            "github_repo": "github.com/celery/kombu",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.6,
+            "vulnerabilities": []
+          },
+          {
+            "name": "prompt-toolkit",
+            "version": "3.0.53",
+            "github_repo": "github.com/prompt-toolkit/python-prompt-toolkit",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "python-dateutil",
+            "version": "2.9.0.post0",
+            "github_repo": "github.com/dateutil/dateutil",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.6,
+            "vulnerabilities": []
+          },
+          {
+            "name": "six",
+            "version": "1.17.0",
+            "github_repo": "github.com/benjaminp/six",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "tzdata",
+            "version": "2026.6",
+            "github_repo": "github.com/python/tzdata",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "tzlocal",
+            "version": "5.4.5",
+            "github_repo": "github.com/regebro/tzlocal",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "vine",
+            "version": "5.1.0",
+            "github_repo": "github.com/celery/vine",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "wcwidth",
+            "version": "0.9.6",
+            "github_repo": "github.com/jquast/wcwidth",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.2,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "extra": {
+        "metrics": {
+          "dependency_count": 19,
+          "vulnerable_dependency_count": 0,
+          "total_vulnerabilities": 0,
+          "unique_vulnerability_ids": [],
+          "identifiable_github_repos": 19,
+          "scorecard_indexed_count": 17,
+          "scorecard_coverage_pct": 89.5,
+          "mean_scorecard": 5.82,
+          "median_scorecard": 5.9,
+          "min_scorecard": 2.2
+        },
+        "dependencies": [
+          {
+            "name": "amqp",
+            "version": "5.4.2",
+            "github_repo": "github.com/celery/py-amqp",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "async-timeout",
+            "version": "5.0.1",
+            "github_repo": "github.com/aio-libs/async-timeout",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.6,
+            "vulnerabilities": []
+          },
+          {
+            "name": "billiard",
+            "version": "4.3.2",
+            "github_repo": "github.com/celery/billiard",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.5,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click",
+            "version": "8.5.1",
+            "github_repo": "github.com/pallets/click",
+            "scorecard_status": "ok",
+            "scorecard_score": 7.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click-didyoumean",
+            "version": "0.3.1",
+            "github_repo": "github.com/click-contrib/click-didyoumean",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click-plugins",
+            "version": "1.1.1.2",
+            "github_repo": "github.com/click-contrib/click-plugins",
+            "scorecard_status": "ok",
+            "scorecard_score": 2.2,
+            "vulnerabilities": []
+          },
+          {
+            "name": "click-repl",
+            "version": "0.4.1",
+            "github_repo": "github.com/click-contrib/click-repl",
+            "scorecard_status": "not_indexed",
+            "scorecard_score": null,
+            "vulnerabilities": []
+          },
+          {
+            "name": "exceptiongroup",
+            "version": "1.3.2",
+            "github_repo": "github.com/agronholm/exceptiongroup",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.1,
+            "vulnerabilities": []
+          },
+          {
+            "name": "kombu",
+            "version": "5.7.0",
+            "github_repo": "github.com/celery/kombu",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.6,
+            "vulnerabilities": []
+          },
+          {
+            "name": "packaging",
+            "version": "26.3",
+            "github_repo": "github.com/pypa/packaging",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "prompt-toolkit",
+            "version": "3.0.53",
+            "github_repo": "github.com/prompt-toolkit/python-prompt-toolkit",
+            "scorecard_status": "ok",
+            "scorecard_score": 4.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "python-dateutil",
+            "version": "2.9.0.post0",
+            "github_repo": "github.com/dateutil/dateutil",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.6,
+            "vulnerabilities": []
+          },
+          {
+            "name": "redis",
+            "version": "8.1.0",
+            "github_repo": "github.com/redis/redis-py",
+            "scorecard_status": "ok",
+            "scorecard_score": 8,
+            "vulnerabilities": []
+          },
+          {
+            "name": "six",
+            "version": "1.17.0",
+            "github_repo": "github.com/benjaminp/six",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "typing-extensions",
+            "version": "4.16.0",
+            "github_repo": "github.com/python/typing_extensions",
+            "scorecard_status": "ok",
+            "scorecard_score": 8.7,
+            "vulnerabilities": []
+          },
+          {
+            "name": "tzdata",
+            "version": "2026.6",
+            "github_repo": "github.com/python/tzdata",
+            "scorecard_status": "ok",
+            "scorecard_score": 6.9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "tzlocal",
+            "version": "5.4.5",
+            "github_repo": "github.com/regebro/tzlocal",
+            "scorecard_status": "ok",
+            "scorecard_score": 3.3,
+            "vulnerabilities": []
+          },
+          {
+            "name": "vine",
+            "version": "5.1.0",
+            "github_repo": "github.com/celery/vine",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.9,
+            "vulnerabilities": []
+          },
+          {
+            "name": "wcwidth",
+            "version": "0.9.6",
+            "github_repo": "github.com/jquast/wcwidth",
+            "scorecard_status": "ok",
+            "scorecard_score": 5.2,
+            "vulnerabilities": []
+          }
+        ]
+      },
+      "comparison": {
+        "dependency_delta": 3,
+        "dependency_increase_pct": 18.8,
+        "added_dependencies": [
+          {
+            "name": "async-timeout",
+            "version": "5.0.1"
+          },
+          {
+            "name": "packaging",
+            "version": "26.3"
+          },
+          {
+            "name": "redis",
+            "version": "8.1.0"
+          }
+        ],
+        "removed_dependencies": [],
+        "version_changed_dependencies": [],
+        "added_vulnerability_ids": [],
+        "vulnerability_delta": 0,
+        "mean_scorecard_delta": 0.21,
+        "min_scorecard_delta": 0.0,
+        "added_low_scorecard_dependencies_lt_5": [
+          {
+            "name": "async-timeout",
+            "version": "5.0.1",
+            "github_repo": "github.com/aio-libs/async-timeout",
+            "scorecard_score": 3.6
+          }
+        ],
+        "added_without_scorecard": []
+      }
+    }
+  ]
+}

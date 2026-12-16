@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="324" viewBox="0 0 760 324" role="img" aria-label="BEAR Ecosystem Risk Summary">
+<rect width="760" height="324" fill="#ffffff" rx="8"/>
+<text x="24" y="34" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="#0f172a">Inherited Supply Chain Risk &amp; Scorecard Coverage</text>
+<text x="24" y="54" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#475569">Scored vs. Missing Scorecard vs. Missing Repo, and Weak (&lt;6.0) Dependency Share</text>
+<text x="24" y="90" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">MAVEN</text>
+<text x="24" y="106" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">76 deps</text>
+<rect x="120.0" y="76" width="338.9" height="14" fill="#2563eb"/>
+<rect x="458.9" y="76" width="58.9" height="14" fill="#94a3b8"/>
+<rect x="517.9" y="76" width="162.1" height="14" fill="#e2e8f0"/>
+<rect x="120.0" y="96" width="560.0" height="10" fill="#f1f5f9"/>
+<rect x="120.0" y="96" width="140.0" height="10" fill="#f97316"/>
+<text x="690" y="98" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">46/76 scored | 25% weak</text>
+<text x="24" y="158" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">NPM</text>
+<text x="24" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">273 deps</text>
+<rect x="120.0" y="144" width="436.9" height="14" fill="#2563eb"/>
+<rect x="556.9" y="144" width="119.0" height="14" fill="#94a3b8"/>
+<rect x="675.9" y="144" width="4.1" height="14" fill="#e2e8f0"/>
+<rect x="120.0" y="164" width="560.0" height="10" fill="#f1f5f9"/>
+<rect x="120.0" y="164" width="334.4" height="10" fill="#f97316"/>
+<text x="690" y="166" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">213/273 scored | 60% weak</text>
+<text x="24" y="226" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">PYPI</text>
+<text x="24" y="242" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">48 deps</text>
+<rect x="120.0" y="212" width="466.7" height="14" fill="#2563eb"/>
+<rect x="586.7" y="212" width="93.3" height="14" fill="#94a3b8"/>
+<rect x="680.0" y="212" width="0.0" height="14" fill="#e2e8f0"/>
+<rect x="120.0" y="232" width="560.0" height="10" fill="#f1f5f9"/>
+<rect x="120.0" y="232" width="151.7" height="10" fill="#f97316"/>
+<text x="690" y="234" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">40/48 scored | 27% weak</text>
+<rect x="120" y="292" width="10" height="10" fill="#2563eb"/>
+<text x="134" y="301" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#475569">Scored</text>
+<rect x="230" y="292" width="10" height="10" fill="#94a3b8"/>
+<text x="244" y="301" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#475569">No Scorecard</text>
+<rect x="340" y="292" width="10" height="10" fill="#e2e8f0"/>
+<text x="354" y="301" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#475569">No Repo</text>
+<rect x="450" y="292" width="10" height="10" fill="#f97316"/>
+<text x="464" y="301" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#475569">Weak (<6.0)</text>
+</svg>

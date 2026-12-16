@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bear-inherited-risk-pilot"
+version = "0.1.0"
+description = "Multi-ecosystem (PyPI, npm, Maven) pilot measuring inherited supply chain risk via deps.dev, OpenSSF Scorecard, and OSV."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+bear-pilot = "bear_pilot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

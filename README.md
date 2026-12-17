@@ -23,6 +23,8 @@ Check out our [schedule](https://docs.google.com/spreadsheets/d/1aTAUL4YAlB5a_LC
 * Conference talks: We collaborate with community members and other purpose related groups to
 host panel discussions and meetups at industry conferences. Feel free to [reach out](#communication-channels) if you'd like to join us at an upcoming conference!
 
+* LFX Mentorship: BEAR sponsors OpenSSF mentorship cohorts on [LFX Mentorship](https://mentorship.linuxfoundation.org/) (including supply chain security research). Prospective mentees can join `#wg-bear` on [Slack](https://app.slack.com/client/T019QHUBYQ3/C068TF7AH0U) for mentorship discussions and newcomer guidance.
+
 ## Working Group Info
 
 ### Meeting Schedule

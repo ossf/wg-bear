@@ -1,0 +1,131 @@
+"""Minimal graph fixtures. No npm, external packages or network access required."""
+
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+from check import compare, main
+
+
+def package(path, name, version, *children):
+    return {"location": path, "name": name, "version": version, "to": list(children)}
+
+
+def document(components, links):
+    return {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "components": [
+            {"bom-ref": ref, "purl": "pkg:npm/" + key}
+            for ref, key in components.items()
+        ],
+        "dependencies": [
+            {"ref": parent, "dependsOn": children} for parent, children in links.items()
+        ],
+    }
+
+
+class GraphTest(unittest.TestCase):
+    def setUp(self):
+        self.query = [
+            package("", "root", "1", "node_modules/a"),
+            package("node_modules/a", "a", "2"),
+        ]
+        self.ids = {"R": "root@1", "A": "a@2"}
+
+    def test_listed_without_link(self):
+        report = compare(self.query, document(self.ids, {}))
+        self.assertEqual(report["missing_components"], [])
+        self.assertEqual(report["missing_links"], [("root@1", "a@2")])
+        self.assertEqual(report["unreachable_components"], ["a@2"])
+        self.assertFalse(report["target_matches"])
+
+    def test_absent_component_is_not_an_unlinked_component(self):
+        report = compare(self.query, document({"R": "root@1"}, {}))
+        self.assertEqual(report["missing_components"], ["a@2"])
+        self.assertEqual(report["missing_links"], [])
+        self.assertEqual(report["unreachable_components"], [])
+        self.assertFalse(report["target_matches"])
+
+    def test_scoped_metadata_root_and_cycle(self):
+        self.query[0]["name"] = "@org/app"
+        self.query[1]["to"] = [""]
+        bom = document({"A": "a@2"}, {"R": ["A"], "A": ["R"]})
+        bom["metadata"] = {
+            "component": {"bom-ref": "R", "purl": "pkg:npm/%40org/app@1?source=lock"}
+        }
+        report = compare(self.query, bom)
+        self.assertTrue(report["target_matches"])
+        self.assertEqual(report["matched_edges"], 2)
+
+    def test_choose_one_subtree(self):
+        self.query.append(package("node_modules/other", "other", "2"))
+        bom = document(self.ids, {"R": ["A"]})
+        report = compare(self.query, bom, "node_modules/a")
+        self.assertEqual(report["installed_dependencies"], 0)
+        self.assertTrue(report["target_matches"])
+
+    def test_equal_counts_can_hide_wrong_versions(self):
+        # A consumes a hoisted copy. B resolves the nested version instead.
+        rows = [
+            package("", "root", "1", "node_modules/a", "node_modules/b"),
+            package("node_modules/a", "a", "2", "node_modules/c"),
+            package("node_modules/b", "b", "2", "node_modules/b/node_modules/c"),
+            package("node_modules/c", "c", "5"),
+            package("node_modules/b/node_modules/c", "c", "6"),
+        ]
+        ids = {**self.ids, "B": "b@2", "C5": "c@5", "C6": "c@6"}
+        links = {"R": ["A", "B"], "A": ["C6"], "B": ["C5"]}
+        report = compare(rows, document(ids, links))
+        self.assertEqual(report["unreachable_components"], [])
+        self.assertEqual(report["missing_links"], [("a@2", "c@5"), ("b@2", "c@6")])
+        self.assertEqual(report["extra_links"], [("a@2", "c@6"), ("b@2", "c@5")])
+        links.update(A=["C5", "C6"], B=["C5", "C6"])
+        recovered = compare(rows, document(ids, links))
+        self.assertEqual(recovered["matched_edges"], 4)
+        self.assertFalse(recovered["target_matches"])
+        self.assertEqual(recovered["extra_links"], report["extra_links"])
+
+    def test_ambiguous_install_paths(self):
+        self.query[0]["to"].append("other")
+        self.query.append(package("other", "a", "2"))
+        with self.assertRaisesRegex(ValueError, "multiple installed paths"):
+            compare(self.query, document(self.ids, {}))
+
+    def test_ambiguous_component_references(self):
+        with self.assertRaisesRegex(ValueError, "multiple component"):
+            compare(self.query, document({**self.ids, "ALSO_A": "a@2"}, {}))
+
+    def test_incomplete_query(self):
+        with self.assertRaisesRegex(ValueError, "omitted dependency"):
+            compare(self.query[:1], document(self.ids, {}))
+
+    def test_duplicate_location(self):
+        with self.assertRaisesRegex(ValueError, "duplicate location"):
+            compare(self.query + self.query, document(self.ids, {}))
+
+    def test_cli_statuses_and_outside_target(self):
+        bom = document({**self.ids, "W": "windows-only@1"}, {"R": ["W", "A"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            query, sbom = path / "query.json", path / "bom.json"
+            query.write_text(json.dumps(self.query))
+            args = [str(query), str(sbom)]
+            sbom.write_text(json.dumps(bom))
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(main(args), 0)
+                self.assertEqual(
+                    json.loads(out.getvalue())["outside_target_links"],
+                    [["root@1", "windows-only@1"]],
+                )
+                self.assertEqual(main(args + ["--strict"]), 1)
+            sbom.write_text(json.dumps(document(self.ids, {})))
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(args), 1)
+            sbom.write_text(json.dumps(document(self.ids, {"R": ["unknown"]})))
+            with redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(main(args), 2)
+                self.assertIn("unknown", err.getvalue())

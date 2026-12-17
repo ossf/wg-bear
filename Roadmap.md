@@ -6,6 +6,49 @@ You can find more detals about ongoing and past activities in our
 [quarterly reports](https://github.com/ossf/tac/tree/main/TI-reports)
 to the OpenSSF TAC.
 
+## 2026
+
+### Q1 and Q2: Welcome Calls
+
+In late 2025 the WG moved from Community Office Hours to monthly Welcome Calls,
+where an OpenSSF working group or project introduces itself to newcomers and
+explains where it needs help. The first calls of the year covered
+[OpenSSF and its ecosystem](https://youtu.be/IG5mS-XSSfA), the
+AI/ML WG, and the BEAR WG.
+
+### Q2 and Q3: Summer Mentorship
+
+The second OpenSSF summer mentorship ran from June 1 to August 21. All 8 mentees
+completed their projects with gittuf, Minder, RSTUF and SBOMit. Some of them
+presented their work at the August 27 showcase
+([recording](https://www.youtube.com/watch?v=kbJ0QvNTr20),
+[blog post](https://openssf.org/blog/2026/09/24/inside-the-openssf-summer-mentorship-showcase-how-emerging-developers-are-strengthening-supply-chain-security/)).
+
+### Q4: Planning for 2027
+
+- A pilot of a winter/spring 2027 mentorship cycle, in addition to the summer one.
+- An OpenSSF Latin America (LatAm) SIG, with activities planned from early 2027.
+- A collaboration with [Codefy](https://www.codefy.org/).
+
+### Ongoing Activities
+
+#### 1. Welcome Calls
+
+The July call featured the OpenSSF Africa SIG, and the August call was the
+mentorship showcase.
+
+#### 2. Special Interest Groups
+
+- **OpenSSF Africa:** talks and booths at regional events, and outreach to
+  universities across Africa.
+- **DevRel:** community meetings, and talk outlines and slides to help community
+  members present OpenSSF work.
+
+#### 3. Conference Participation
+
+The WG presented at Open Source Summit North America and OpenSSF Community Day.
+Most of the later conference work went through the two SIGs.
+
 ## 2025
 
 ### Q1: Tip of the Month

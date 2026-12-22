@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any, Optional, Protocol
 
 from .clients import ScorecardResult
@@ -32,6 +33,7 @@ class DependencyRecord:
     scorecard_score: Optional[float]
     failing_checks: tuple[str, ...]
     osv_ids: tuple[str, ...]
+    scorecard_date: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,25 @@ class RootAnalysis:
     failing_checks: tuple[str, ...]
     osv_ids: tuple[str, ...]
     dependencies: tuple[DependencyRecord, ...] = field(default_factory=tuple)
+    scorecard_date: Optional[str] = None
+
+
+def is_scorecard_stale(
+    date_str: Optional[str],
+    max_age_days: int = 90,
+    reference_now: Optional[datetime] = None,
+) -> bool:
+    """Return True if a Scorecard timestamp is older than max_age_days."""
+    if not date_str:
+        return False
+    try:
+        parsed = datetime.fromisoformat(date_str.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    now = reference_now or datetime.now(timezone.utc)
+    return (now - parsed).days > max_age_days
 
 
 def compute_node_depths(
@@ -141,23 +162,29 @@ def analyze_root_package(
 
     def _resolve_scorecard(
         pkg_sys: str, pkg_name: str, pkg_ver: str
-    ) -> tuple[Optional[str], str, Optional[float], tuple[str, ...]]:
+    ) -> tuple[Optional[str], str, Optional[float], tuple[str, ...], Optional[str]]:
         repo = provider.fetch_source_repo(pkg_sys, pkg_name, pkg_ver)
         if not repo:
-            return None, "no_repo", None, ()
+            return None, "no_repo", None, (), None
         sc = provider.fetch_scorecard(repo)
         if sc is None:
-            return repo, "no_scorecard", None, ()
-        return repo, "scored", sc.score, extract_failing_checks(sc, check_threshold)
+            return repo, "no_scorecard", None, (), None
+        return (
+            repo,
+            "scored",
+            sc.score,
+            extract_failing_checks(sc, check_threshold),
+            sc.date,
+        )
 
-    root_repo, root_status, root_score, root_fails = _resolve_scorecard(
+    root_repo, root_status, root_score, root_fails, root_sc_date = _resolve_scorecard(
         system.upper(), name, version
     )
     root_osv = tuple(osv_map.get((system.upper(), name, version), []))
 
     dep_records: list[DependencyRecord] = []
     for depth, d_sys, d_name, d_ver in dep_items:
-        repo, status, score, fails = _resolve_scorecard(d_sys, d_name, d_ver)
+        repo, status, score, fails, sc_date = _resolve_scorecard(d_sys, d_name, d_ver)
         dep_records.append(
             DependencyRecord(
                 system=d_sys,
@@ -169,6 +196,7 @@ def analyze_root_package(
                 scorecard_score=score,
                 failing_checks=fails,
                 osv_ids=tuple(osv_map.get((d_sys, d_name, d_ver), [])),
+                scorecard_date=sc_date,
             )
         )
 
@@ -182,6 +210,7 @@ def analyze_root_package(
         failing_checks=root_fails,
         osv_ids=root_osv,
         dependencies=tuple(dep_records),
+        scorecard_date=root_sc_date,
     )
 
 
@@ -207,6 +236,7 @@ def summarize_study(
         check_failures: Counter[str] = Counter()
         dep_total = 0
         dep_scored = 0
+        dep_stale = 0
         dep_no_repo = 0
         dep_no_scorecard = 0
         dep_weak = 0
@@ -239,6 +269,8 @@ def summarize_study(
                 dep_total += 1
                 if dep.scorecard_status == "scored":
                     dep_scored += 1
+                    if is_scorecard_stale(dep.scorecard_date):
+                        dep_stale += 1
                 elif dep.scorecard_status == "no_repo":
                     dep_no_repo += 1
                 else:
@@ -293,6 +325,7 @@ def summarize_study(
             "dependencies_total": dep_total,
             "scorecard_coverage": {
                 "scored": dep_scored,
+                "stale_over_90d": dep_stale,
                 "no_repo": dep_no_repo,
                 "no_scorecard": dep_no_scorecard,
             },

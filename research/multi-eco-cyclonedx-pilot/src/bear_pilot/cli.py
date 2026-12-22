@@ -64,7 +64,7 @@ def render_report(roots: list[RootAnalysis], summary: dict) -> str:
         "",
         "## 1. Per-Ecosystem Summary",
         "",
-        "| Ecosystem | Roots | Roots >= 6.0 | Good Roots w/ Inherited Risk | Deps Analyzed | Scored / Missing Repo / Missing Scorecard | Weak Deps (<6.0) [Direct / Transitive] | OSV Vuln Deps [Direct / Transitive] |",
+        "| Ecosystem | Roots | Roots >= 6.0 | Good Roots w/ Inherited Risk | Deps Analyzed | Scored (Stale >90d) / No Repo / No Scorecard | Weak Deps (<6.0) [Direct / Transitive] | OSV Vuln Deps [Direct / Transitive] |",
         "|---|---:|---:|---:|---:|---|---:|---:|",
     ]
 
@@ -72,10 +72,11 @@ def render_report(roots: list[RootAnalysis], summary: dict) -> str:
         cov = data["scorecard_coverage"]
         weak = data["weak_dependencies"]
         vuln = data["vulnerable_dependencies"]
+        stale = cov.get("stale_over_90d", 0)
         lines.append(
             f"| {eco} | {data['roots_analyzed']} | {data['good_roots_count']} | "
             f"{data['good_roots_with_inherited_risk']} | {data['dependencies_total']} | "
-            f"{cov['scored']} / {cov['no_repo']} / {cov['no_scorecard']} | "
+            f"{cov['scored']} ({stale}) / {cov['no_repo']} / {cov['no_scorecard']} | "
             f"{weak['total']} ({weak['direct']} / {weak['transitive']}) | "
             f"{vuln['total']} ({vuln['direct']} / {vuln['transitive']}) |"
         )
@@ -137,6 +138,7 @@ def render_report(roots: list[RootAnalysis], summary: dict) -> str:
             "2. **Check-level vs. aggregate score:** Even high-scoring projects frequently fail specific checks (e.g., `Pinned-Dependencies`, `Fuzzing`, `Signed-Releases`), so check-level failure counts provide sharper remediation signals than overall scores alone.",
             "3. **Cross-ecosystem generalization:** Extending beyond npm/PyPI to **Maven** confirms the pipeline pattern generalizes cleanly, while highlighting differences in tree depth and repository-URL resolution completeness across package managers.",
             "4. **Version isolation for shared packages:** Package-level grouping identifies shared dependencies across roots while keeping OSV advisories strictly pinned to exact `name@version` nodes.",
+            "5. **Canonical casing, Maven POM `<scm>`, and staleness:** Resolving GitHub canonical casing first (with raw-ID fallback for moved repos), parsing Maven Central POM `<scm>` URLs (including Apache GitBox mirrors) when `deps.dev` omits `SOURCE_REPO`, filtering pre-release `isDefault` versions, and flagging Scorecards older than 90 days substantially reduces false-negative coverage gaps.",
             "",
         ]
     )

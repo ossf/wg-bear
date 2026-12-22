@@ -1,11 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from datetime import datetime, timezone
+
 from bear_pilot.analyzer import (
     analyze_root_package,
     compute_node_depths,
     extract_failing_checks,
+    is_scorecard_stale,
     summarize_study,
 )
-from bear_pilot.clients import ScorecardResult
+from bear_pilot.clients import (
+    ScorecardResult,
+    SecurityDataClient,
+    is_prerelease_version,
+    normalize_scm_url,
+    parse_pom_scm_and_parent,
+)
 
 
 class FakeProvider:
@@ -94,7 +103,12 @@ def test_analyze_and_summarize_tracks_missing_coverage_and_version_isolated_osv(
     eco = summary["ecosystems"]["MAVEN"]
     assert eco["good_roots_count"] == 2
     assert eco["good_roots_with_inherited_risk"] == 2
-    assert eco["scorecard_coverage"] == {"scored": 2, "no_repo": 1, "no_scorecard": 0}
+    assert eco["scorecard_coverage"] == {
+        "scored": 2,
+        "stale_over_90d": 0,
+        "no_repo": 1,
+        "no_scorecard": 0,
+    }
     assert eco["weak_dependencies"] == {"total": 2, "direct": 2, "transitive": 0}
     assert eco["vulnerable_dependencies"] == {"total": 1, "direct": 1, "transitive": 0}
 
@@ -104,3 +118,84 @@ def test_analyze_and_summarize_tracks_missing_coverage_and_version_isolated_osv(
     assert shared[0]["weak_scorecard_versions"] == ["1.0.0", "2.0.0"]
     # OSV hit stays strictly isolated to 1.0.0, never propagated to 2.0.0.
     assert shared[0]["vulnerable_versions"] == {"1.0.0": ["GHSA-1111"]}
+
+
+def test_scm_pom_normalization_and_parent_extraction():
+    assert (
+        normalize_scm_url("https://gitbox.apache.org/repos/asf?p=commons-lang.git")
+        == "github.com/apache/commons-lang"
+    )
+    assert (
+        normalize_scm_url("scm:git:git@github.com:FasterXML/jackson-databind.git")
+        == "github.com/FasterXML/jackson-databind"
+    )
+    assert (
+        normalize_scm_url("scm:git:https://github.com/FasterXML/jackson-databind.git")
+        == "github.com/FasterXML/jackson-databind"
+    )
+
+    pom = """<project xmlns="http://maven.apache.org/POM/4.0.0">
+      <parent>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-parent</artifactId>
+        <version>69</version>
+      </parent>
+      <scm>
+        <connection>scm:git:https://gitbox.apache.org/repos/asf/commons-io.git</connection>
+      </scm>
+    </project>"""
+    repo, parent = parse_pom_scm_and_parent(pom)
+    assert repo == "github.com/apache/commons-io"
+    assert parent == ("org.apache.commons", "commons-parent", "69")
+
+
+def test_prerelease_detection_and_default_version_fallback():
+    assert is_prerelease_version("5.0.0.Alpha2")
+    assert is_prerelease_version("3.0.0-beta3")
+    assert is_prerelease_version("1.0.0.dev6")
+    assert not is_prerelease_version("4.1.115.Final")
+    assert not is_prerelease_version("2.23.1")
+
+    client = SecurityDataClient()
+    client._json_cache["https://api.deps.dev/v3/systems/maven/packages/io.netty%3Anetty-handler"] = {
+        "versions": [
+            {"versionKey": {"version": "4.1.115.Final"}, "isDefault": False},
+            {"versionKey": {"version": "4.2.22.Final"}, "isDefault": False},
+            {"versionKey": {"version": "4.2.9.Final"}, "isDefault": False},
+            {"versionKey": {"version": "5.0.0.Alpha2"}, "isDefault": True},
+        ]
+    }
+    assert client.fetch_default_version("MAVEN", "io.netty:netty-handler") == "4.2.22.Final"
+    assert (
+        client.fetch_default_version("MAVEN", "io.netty:netty-handler", allow_prerelease=True)
+        == "5.0.0.Alpha2"
+    )
+
+
+def test_fetch_scorecard_uses_canonical_casing_with_raw_moved_repo_fallback():
+    client = SecurityDataClient()
+    client._canonical_repo_cache["github.com/fasterxml/jackson-databind"] = (
+        "github.com/FasterXML/jackson-databind"
+    )
+    client._json_cache[
+        "https://api.securityscorecards.dev/projects/github.com/FasterXML/jackson-databind"
+    ] = {"score": 7.8, "date": "2026-12-10T00:00:00Z", "checks": []}
+    sc = client.fetch_scorecard("github.com/fasterxml/jackson-databind")
+    assert sc is not None
+    assert sc.score == 7.8
+
+    # Moved repo indexed only under older org name should still fall back cleanly
+    client._canonical_repo_cache["github.com/square/okhttp"] = "github.com/lysine-dev/okhttp"
+    client._json_cache[
+        "https://api.securityscorecards.dev/projects/github.com/lysine-dev/okhttp"
+    ] = None
+    client._json_cache[
+        "https://api.securityscorecards.dev/projects/github.com/square/okhttp"
+    ] = {"score": 7.0, "date": "2024-04-22T00:00:00Z", "checks": []}
+    moved_sc = client.fetch_scorecard("github.com/square/okhttp")
+    assert moved_sc is not None
+    assert moved_sc.score == 7.0
+
+    ref = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    assert is_scorecard_stale(moved_sc.date, max_age_days=90, reference_now=ref) is True
+    assert is_scorecard_stale(sc.date, max_age_days=90, reference_now=ref) is False

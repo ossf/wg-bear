@@ -25,6 +25,4 @@ Mentees can proactively find opportunities and should not hesitate to contact me
 
 Maintainers should work to create clear, open, and transparent communication and pathways for new contributors. They will also continue to advertise needs, host events, and ensure newcomers feel welcome.
 
-Get Involved: Join OpenSSF DEI Working Group - hyperlink
-or
-Learn more today: Visit OpenSSF DEI Working Group - hyperlink
+Get involved with the [OpenSSF BEAR Working Group](../README.md#get-involved) (formerly the DEI Working Group).

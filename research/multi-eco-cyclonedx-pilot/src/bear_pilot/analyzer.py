@@ -48,6 +48,7 @@ class RootAnalysis:
     osv_ids: tuple[str, ...]
     dependencies: tuple[DependencyRecord, ...] = field(default_factory=tuple)
     scorecard_date: Optional[str] = None
+    graph_status: str = "resolved"  # "resolved" | "no_graph"
 
 
 def is_scorecard_stale(
@@ -130,6 +131,7 @@ def analyze_root_package(
 ) -> RootAnalysis:
     """Analyze a root package and its resolved runtime dependency tree."""
     nodes, edges = provider.fetch_dependency_graph(system, name, version)
+    graph_status = "resolved" if len(nodes) > 0 else "no_graph"
     depths = compute_node_depths(nodes, edges)
 
     # Collect unique non-root dependencies capped cleanly at max_deps by BFS depth.
@@ -211,6 +213,7 @@ def analyze_root_package(
         osv_ids=root_osv,
         dependencies=tuple(dep_records),
         scorecard_date=root_sc_date,
+        graph_status=graph_status,
     )
 
 
@@ -246,7 +249,9 @@ def summarize_study(
         direct_osv = 0
         transitive_osv = 0
 
+        roots_no_graph = 0
         good_roots = 0
+        good_roots_with_graph = 0
         good_roots_with_inherited_risk = 0
         good_roots_with_weak_dep = 0
         good_roots_with_osv_dep = 0
@@ -255,12 +260,18 @@ def summarize_study(
             for chk in root.failing_checks:
                 check_failures[chk] += 1
 
+            has_graph = root.graph_status == "resolved"
+            if not has_graph:
+                roots_no_graph += 1
+
             is_good_root = (
                 root.scorecard_score is not None
                 and root.scorecard_score >= good_score_threshold
             )
             if is_good_root:
                 good_roots += 1
+                if has_graph:
+                    good_roots_with_graph += 1
 
             root_has_weak_dep = False
             root_has_osv_dep = False
@@ -308,7 +319,7 @@ def summarize_study(
                 if has_vuln:
                     shared_pkg_vuln_versions[pkg_id][dep.version] = list(dep.osv_ids)
 
-            if is_good_root:
+            if is_good_root and has_graph:
                 if root_has_weak_dep:
                     good_roots_with_weak_dep += 1
                 if root_has_osv_dep:
@@ -318,7 +329,9 @@ def summarize_study(
 
         ecosystem_summaries[eco] = {
             "roots_analyzed": len(eco_roots),
+            "roots_no_graph": roots_no_graph,
             "good_roots_count": good_roots,
+            "good_roots_with_graph": good_roots_with_graph,
             "good_roots_with_inherited_risk": good_roots_with_inherited_risk,
             "good_roots_with_weak_dep": good_roots_with_weak_dep,
             "good_roots_with_osv_dep": good_roots_with_osv_dep,

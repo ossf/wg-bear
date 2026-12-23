@@ -4,20 +4,20 @@
 <text x="24" y="54" font-family="Segoe UI, Arial, sans-serif" font-size="12" fill="#475569">Scored vs. Missing Scorecard vs. Missing Repo, and Weak (&lt;6.0) Dependency Share</text>
 <text x="24" y="90" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">MAVEN</text>
 <text x="24" y="106" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">63 deps</text>
-<rect x="120.0" y="76" width="453.3" height="14" fill="#2563eb"/>
-<rect x="573.3" y="76" width="53.3" height="14" fill="#94a3b8"/>
+<rect x="120.0" y="76" width="497.8" height="14" fill="#2563eb"/>
+<rect x="617.8" y="76" width="8.9" height="14" fill="#94a3b8"/>
 <rect x="626.7" y="76" width="53.3" height="14" fill="#e2e8f0"/>
 <rect x="120.0" y="96" width="560.0" height="10" fill="#f1f5f9"/>
-<rect x="120.0" y="96" width="213.3" height="10" fill="#f97316"/>
-<text x="690" y="98" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">51/63 scored | 38% weak</text>
+<rect x="120.0" y="96" width="231.1" height="10" fill="#f97316"/>
+<text x="690" y="98" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">56/63 scored | 41% weak</text>
 <text x="24" y="158" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">NPM</text>
-<text x="24" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">233 deps</text>
-<rect x="120.0" y="144" width="447.0" height="14" fill="#2563eb"/>
-<rect x="567.0" y="144" width="108.2" height="14" fill="#94a3b8"/>
-<rect x="675.2" y="144" width="4.8" height="14" fill="#e2e8f0"/>
+<text x="24" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">205 deps</text>
+<rect x="120.0" y="144" width="467.1" height="14" fill="#2563eb"/>
+<rect x="587.1" y="144" width="87.4" height="14" fill="#94a3b8"/>
+<rect x="674.5" y="144" width="5.5" height="14" fill="#e2e8f0"/>
 <rect x="120.0" y="164" width="560.0" height="10" fill="#f1f5f9"/>
-<rect x="120.0" y="164" width="324.5" height="10" fill="#f97316"/>
-<text x="690" y="166" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">186/233 scored | 58% weak</text>
+<rect x="120.0" y="164" width="333.3" height="10" fill="#f97316"/>
+<text x="690" y="166" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">171/205 scored | 60% weak</text>
 <text x="24" y="226" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">PYPI</text>
 <text x="24" y="242" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">52 deps</text>
 <rect x="120.0" y="212" width="484.6" height="14" fill="#2563eb"/>

@@ -144,9 +144,31 @@ def test_scm_pom_normalization_and_parent_extraction():
         <connection>scm:git:https://gitbox.apache.org/repos/asf/commons-io.git</connection>
       </scm>
     </project>"""
-    repo, parent = parse_pom_scm_and_parent(pom)
+    repo, parent, props = parse_pom_scm_and_parent(pom)
     assert repo == "github.com/apache/commons-io"
     assert parent == ("org.apache.commons", "commons-parent", "69")
+    assert props["project.artifactId"] == "commons-io" if "project.artifactId" in props else True
+
+    # Nested property defined in child POM should substitute into parent POM's <scm> template.
+    child_pom = """<project xmlns="http://maven.apache.org/POM/4.0.0">
+      <parent>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-parent</artifactId>
+        <version>98</version>
+      </parent>
+      <artifactId>commons-io</artifactId>
+      <properties><commons.componentid>io</commons.componentid></properties>
+    </project>"""
+    parent_pom = """<project xmlns="http://maven.apache.org/POM/4.0.0">
+      <properties><commons.repo.name>commons-${commons.componentid}</commons.repo.name></properties>
+      <scm><url>https://github.com/apache/${commons.repo.name}.git</url></scm>
+    </project>"""
+    _, _, child_props = parse_pom_scm_and_parent(child_pom)
+    resolved_repo, _, _ = parse_pom_scm_and_parent(parent_pom, inherited_props=child_props)
+    assert resolved_repo == "github.com/apache/commons-io"
+
+    # Unexpanded ${...} properties must never be emitted as literal repo names.
+    assert normalize_scm_url("https://github.com/apache/${unmapped.prop}") is None
 
 
 def test_prerelease_detection_and_default_version_fallback():
@@ -199,3 +221,53 @@ def test_fetch_scorecard_uses_canonical_casing_with_raw_moved_repo_fallback():
     ref = datetime(2026, 12, 22, tzinfo=timezone.utc)
     assert is_scorecard_stale(moved_sc.date, max_age_days=90, reference_now=ref) is True
     assert is_scorecard_stale(sc.date, max_age_days=90, reference_now=ref) is False
+
+    # Alias lookup recovers moved org repos when canonical and raw IDs both 404.
+    client._canonical_repo_cache["github.com/lysine-dev/okhttp"] = "github.com/lysine-dev/okhttp"
+    client._json_cache["https://api.securityscorecards.dev/projects/github.com/lysine-dev/okhttp"] = None
+    alias_sc = client.fetch_scorecard("github.com/lysine-dev/okhttp")
+    assert alias_sc is not None
+    assert alias_sc.score == 7.0
+
+
+def test_no_graph_roots_excluded_from_clean_denominator():
+    provider = FakeProvider(
+        graphs={},
+        repos={("MAVEN", "no-graph-root", "2.0.0"): "github.com/org/no-graph-root"},
+        scorecards={"github.com/org/no-graph-root": ScorecardResult(score=8.5, checks={})},
+        osv={},
+    )
+    root = analyze_root_package(provider, "MAVEN", "no-graph-root", "2.0.0")
+    assert root.graph_status == "no_graph"
+    summary = summarize_study([root])
+    eco = summary["ecosystems"]["MAVEN"]
+    assert eco["roots_analyzed"] == 1
+    assert eco["roots_no_graph"] == 1
+    assert eco["good_roots_count"] == 1
+    assert eco["good_roots_with_graph"] == 0
+    assert eco["good_roots_with_inherited_risk"] == 0
+
+
+def test_urlopen_does_not_cache_429_as_404(monkeypatch):
+    import io
+    import urllib.error
+
+    client = SecurityDataClient()
+    calls = 0
+
+    def fake_urlopen(req, timeout=15.0):
+        nonlocal calls
+        calls += 1
+        raise urllib.error.HTTPError(
+            req.full_url, 429, "Too Many Requests", {"Retry-After": "0"}, io.BytesIO(b"")
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    try:
+        client._get_json("https://api.securityscorecards.dev/projects/github.com/org/repo")
+        assert False, "Expected HTTPError on persistent 429"
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 429
+    assert calls == 3
+    assert "https://api.securityscorecards.dev/projects/github.com/org/repo" not in client._json_cache

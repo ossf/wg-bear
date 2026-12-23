@@ -1,6 +1,6 @@
 # Multi-Ecosystem Inherited Supply Chain Risk Pilot (PyPI, npm, Maven)
 
-Generated: 2026-12-22 16:14 UTC
+Generated: 2026-12-23 08:36 UTC
 
 Sample: 27 widely used open-source packages across **MAVEN (9)**, **NPM (9)**, **PYPI (9)**, queried live against `deps.dev` v3, OpenSSF Scorecard REST API, and OSV batch API, with CycloneDX 1.6 SBOM exports under `results/sboms/`.
 
@@ -8,11 +8,11 @@ Sample: 27 widely used open-source packages across **MAVEN (9)**, **NPM (9)**, *
 
 ## 1. Per-Ecosystem Summary
 
-| Ecosystem | Roots | Roots >= 6.0 | Good Roots w/ Inherited Risk | Deps Analyzed | Scored (Stale >90d) / No Repo / No Scorecard | Weak Deps (<6.0) [Direct / Transitive] | OSV Vuln Deps [Direct / Transitive] |
+| Ecosystem | Roots (No Graph) | Good Roots (>= 6.0, w/ Graph) | Good w/ Inherited Risk | Deps Analyzed | Scored (Stale >90d) / No Repo / No Scorecard | Weak Deps (<6.0) [Direct / Transitive] | OSV Vuln Deps [Direct / Transitive] |
 |---|---:|---:|---:|---:|---|---:|---:|
-| MAVEN | 9 | 6 | 3 | 63 | 51 (1) / 6 / 6 | 24 (23 / 1) | 7 (7 / 0) |
-| NPM | 9 | 7 | 6 | 233 | 186 (14) / 2 / 45 | 135 (54 / 81) | 3 (3 / 0) |
-| PYPI | 9 | 8 | 5 | 52 | 45 (0) / 0 / 7 | 16 (10 / 6) | 0 (0 / 0) |
+| MAVEN | 9 (3) | 4 (7 total) | 4 | 63 | 56 (1) / 6 / 1 | 26 (25 / 1) | 7 (7 / 0) |
+| NPM | 9 (2) | 5 (7 total) | 5 | 205 | 171 (13) / 2 / 32 | 122 (53 / 69) | 3 (3 / 0) |
+| PYPI | 9 (0) | 8 (8 total) | 5 | 52 | 45 (0) / 0 / 7 | 16 (10 / 6) | 0 (0 / 0) |
 
 ## 2. Root Package Breakdown
 
@@ -29,53 +29,45 @@ Sample: 27 widely used open-source packages across **MAVEN (9)**, **NPM (9)**, *
 | PYPI | `pandas` | `3.1.2` | 7.9 | 0 | 3 (2 / 1) | 3 | 0 | 0 |
 | NPM | `express` | `5.3.0` | 8.9 | 0 | 40 (28 / 12) | 38 | 15 | 0 |
 | NPM | `mocha` | `12.0.3` | 6.2 | 0 | 24 (16 / 8) | 24 | 21 | 2 |
-| NPM | `nodemon` | `3.1.14` | 4.0 | 0 | 28 (10 / 18) | 26 | 24 | 1 |
-| NPM | `supertest` | `7.3.2` | no_scorecard | 0 | 40 (3 / 37) | 25 | 23 | 0 |
+| NPM | `nodemon` | `3.1.14` | 4.0 | 0 | 28 (10 / 18) | 27 | 25 | 1 |
+| NPM | `supertest` | `7.3.2` | no_scorecard | 0 | 40 (3 / 37) | 26 | 24 | 0 |
 | NPM | `socket.io` | `4.8.4` | 6.7 | 0 | 20 (6 / 14) | 20 | 5 | 0 |
-| NPM | `axios` | `1.22.0` | 7.4 | 0 | 28 (3 / 25) | 18 | 16 | 0 |
-| NPM | `eslint` | `10.17.0` | 6.6 | 0 | 40 (30 / 10) | 22 | 18 | 0 |
-| NPM | `webpack` | `5.114.2` | 6.9 | 0 | 0 (0 / 0) | 0 | 0 | 0 |
+| NPM | `axios` | `1.23.0` | 7.4 | 0 | no_graph | 0 | 0 | 0 |
+| NPM | `eslint` | `10.17.0` | 6.8 | 0 | 40 (30 / 10) | 23 | 19 | 0 |
+| NPM | `webpack` | `5.114.2` | 6.9 | 0 | no_graph | 0 | 0 | 0 |
 | NPM | `yargs` | `18.2.1` | 7.2 | 0 | 13 (6 / 7) | 13 | 13 | 0 |
-| MAVEN | `com.fasterxml.jackson.core:jackson-databind` | `2.23.1` | 7.8 | 0 | 0 (0 / 0) | 0 | 0 | 0 |
-| MAVEN | `io.netty:netty-handler` | `4.2.22.Final` | 8.1 | 0 | 0 (0 / 0) | 0 | 0 | 0 |
+| MAVEN | `com.fasterxml.jackson.core:jackson-databind` | `2.23.1` | 7.9 | 0 | no_graph | 0 | 0 | 0 |
+| MAVEN | `io.netty:netty-handler` | `4.2.22.Final` | 8.1 | 0 | no_graph | 0 | 0 | 0 |
 | MAVEN | `org.apache.logging.log4j:log4j-core` | `2.26.1` | 8.3 | 0 | 9 (7 / 2) | 6 | 2 | 0 |
 | MAVEN | `org.apache.kafka:kafka-clients` | `4.4.0` | no_repo | 0 | 4 (4 / 0) | 4 | 3 | 2 |
-| MAVEN | `org.apache.spark:spark-core_2.13` | `4.3.0` | 5.6 | 0 | 40 (40 / 0) | 33 | 14 | 5 |
+| MAVEN | `org.apache.spark:spark-core_2.13` | `4.3.0` | 5.6 | 0 | 40 (40 / 0) | 36 | 16 | 5 |
 | MAVEN | `com.google.guava:guava` | `33.8.0-jre` | 8.7 | 0 | 5 (5 / 0) | 5 | 2 | 0 |
-| MAVEN | `org.apache.httpcomponents.client5:httpclient5` | `5.7` | 7.4 | 0 | 0 (0 / 0) | 0 | 0 | 0 |
-| MAVEN | `com.squareup.okhttp3:okhttp` | `5.5.1` | no_scorecard | 0 | 4 (2 / 2) | 2 | 2 | 0 |
+| MAVEN | `org.apache.httpcomponents.client5:httpclient5` | `5.7` | 7.4 | 0 | no_graph | 0 | 0 | 0 |
+| MAVEN | `com.squareup.okhttp3:okhttp` | `5.5.1` | 7.0 | 0 | 4 (2 / 2) | 4 | 2 | 0 |
 | MAVEN | `io.dropwizard.metrics:metrics-core` | `4.2.40` | 7.4 | 0 | 1 (1 / 0) | 1 | 1 | 0 |
 
 ## 3. Most Common Failing Scorecard Checks (Score < 5, excluding -1)
 
-- **MAVEN:** `CII-Best-Practices` (57), `Code-Review` (43), `SAST` (32), `Fuzzing` (32), `Branch-Protection` (30), `Token-Permissions` (23)
-- **NPM:** `CII-Best-Practices` (191), `Fuzzing` (191), `SAST` (145), `Code-Review` (143), `Branch-Protection` (134), `Maintained` (134)
+- **MAVEN:** `CII-Best-Practices` (63), `Code-Review` (44), `Fuzzing` (38), `SAST` (37), `Branch-Protection` (34), `Token-Permissions` (27)
+- **NPM:** `CII-Best-Practices` (176), `Fuzzing` (176), `SAST` (132), `Code-Review` (131), `Branch-Protection` (127), `Maintained` (118)
 - **PYPI:** `CII-Best-Practices` (50), `SAST` (32), `Pinned-Dependencies` (27), `Token-Permissions` (26), `Branch-Protection` (24), `Code-Review` (21)
 
 ## 4. Shared Weak or Vulnerable Dependencies Across Roots
 
 | Ecosystem | Dependency | Dependent Roots | Weak Versions (<6.0) | OSV-Affected Versions |
 |---|---|---:|---|---|
-| NPM | `debug` | 7 | 4.4.3 | — |
-| NPM | `ms` | 6 | 2.1.3 | — |
+| NPM | `debug` | 6 | 4.4.3 | — |
+| NPM | `ms` | 5 | 2.1.3 | — |
 | NPM | `minimatch` | 3 | — | 10.2.6 (GHSA-c859-jr93-m5j4,GHSA-g3hv-75wg-m249) |
 | MAVEN | `at.yawk.lz4:lz4-java` | 2 | — | 1.11.0 (GHSA-343h-94h5-c4wr,GHSA-4v53-57pg-c464,GHSA-6cx8-rjf8-pr8g,GHSA-gm45-99xc-r7wv,GHSA-mcr4-qmvw-px4g,GHSA-xx22-p4ch-683r), 1.11.2 (GHSA-343h-94h5-c4wr,GHSA-gm45-99xc-r7wv,GHSA-mcr4-qmvw-px4g) |
 | MAVEN | `com.github.luben:zstd-jni` | 2 | 1.5.7-17, 1.5.7-7 | — |
 | MAVEN | `org.jspecify:jspecify` | 2 | 1.0.0, 1.0.1 | — |
 | MAVEN | `org.slf4j:slf4j-api` | 2 | 1.7.36 | — |
-| NPM | `asynckit` | 2 | 0.4.0 | — |
 | NPM | `balanced-match` | 2 | 4.0.4 | — |
 | NPM | `chokidar` | 2 | 3.6.0, 5.0.0 | — |
-| NPM | `combined-stream` | 2 | 1.0.8 | — |
 | NPM | `cookie-signature` | 2 | 1.2.2 | — |
-| NPM | `delayed-stream` | 2 | 1.0.0 | — |
-| NPM | `es-set-tostringtag` | 2 | 2.1.0 | — |
-| NPM | `form-data` | 2 | 4.0.7 | — |
-| NPM | `function-bind` | 2 | 1.1.2 | — |
-| NPM | `get-intrinsic` | 2 | 1.3.1 | — |
+| NPM | `glob-parent` | 2 | 5.1.2, 6.0.2 | — |
 | NPM | `has-flag` | 2 | 3.0.0, 4.0.0 | — |
-| NPM | `has-tostringtag` | 2 | 1.0.2 | — |
-| NPM | `hasown` | 2 | 2.0.4 | — |
 | NPM | `is-glob` | 2 | 4.0.3 | — |
 | NPM | `once` | 2 | 1.4.0 | — |
 | NPM | `qs` | 2 | 6.17.2 | — |

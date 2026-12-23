@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 from typing import Any, Optional
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -32,6 +33,17 @@ _GITHUB_URL_RE = re.compile(
     re.IGNORECASE,
 )
 
+_SUPER_POMS = {
+    ("org.apache", "apache"),
+    ("org.sonatype.oss", "oss-parent"),
+}
+
+
+KNOWN_REPO_ALIASES: dict[str, str] = {
+    "github.com/lysine-dev/okhttp": "github.com/square/okhttp",
+    "github.com/lysine-dev/okio": "github.com/square/okio",
+}
+
 _APACHE_GITBOX_RE = re.compile(
     r"https?://(?:gitbox|git-wip-us)\.apache\.org/repos/asf(?:/|\?p=)(?P<repo>[^&\s?#;]+)",
     re.IGNORECASE,
@@ -51,7 +63,7 @@ def _numeric_version_key(version: str) -> tuple[int, ...]:
 def normalize_scm_url(raw_url: str) -> Optional[str]:
     """Convert a POM <scm>/<url> value into a canonical host/owner/repo identifier."""
     cleaned = raw_url.strip()
-    if not cleaned:
+    if not cleaned or "${" in cleaned:
         return None
 
     gh_match = _GITHUB_URL_RE.search(cleaned)
@@ -74,14 +86,33 @@ def normalize_scm_url(raw_url: str) -> Optional[str]:
     return None
 
 
+def _expand_pom_properties(text: str, props: dict[str, str]) -> str:
+    """Substitute known Maven ${key} properties cleanly (supporting nested refs)."""
+    curr = text
+    for _ in range(5):
+        if "${" not in curr:
+            break
+        nxt = re.sub(
+            r"\$\{([^}]+)\}",
+            lambda m: props.get(m.group(1), m.group(0)),
+            curr,
+        )
+        if nxt == curr:
+            break
+        curr = nxt
+    return curr
+
+
 def parse_pom_scm_and_parent(
     xml_text: str,
-) -> tuple[Optional[str], Optional[tuple[str, str, str]]]:
-    """Extract normalized SCM repo and optional (group, artifact, version) parent from a POM."""
+    inherited_props: Optional[dict[str, str]] = None,
+) -> tuple[Optional[str], Optional[tuple[str, str, str]], dict[str, str]]:
+    """Extract normalized SCM repo, optional parent coords, and POM properties."""
+    merged_props: dict[str, str] = dict(inherited_props or {})
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError:
-        return None, None
+        return None, None, merged_props
 
     def _tag_local(elem: ET.Element) -> str:
         return elem.tag.rsplit("}", 1)[-1]
@@ -96,18 +127,34 @@ def parse_pom_scm_and_parent(
         node = _child(parent, name)
         return (node.text or "").strip() if node is not None else ""
 
+    props_elem = _child(root, "properties")
+    if props_elem is not None:
+        for prop_node in props_elem:
+            key = _tag_local(prop_node)
+            val = (prop_node.text or "").strip()
+            # Child POM properties override parent defaults.
+            if key and val and key not in merged_props:
+                merged_props[key] = val
+
+    for coord in ("groupId", "artifactId", "version"):
+        cval = _child_text(root, coord)
+        if cval and f"project.{coord}" not in merged_props:
+            merged_props[f"project.{coord}"] = cval
+
     scm_repo: Optional[str] = None
     scm_elem = _child(root, "scm")
     if scm_elem is not None:
         for field_name in ("url", "connection", "developerConnection"):
-            candidate = _child_text(scm_elem, field_name)
+            candidate = _expand_pom_properties(
+                _child_text(scm_elem, field_name), merged_props
+            )
             normalized = normalize_scm_url(candidate)
             if normalized:
                 scm_repo = normalized
                 break
 
     if not scm_repo:
-        project_url = _child_text(root, "url")
+        project_url = _expand_pom_properties(_child_text(root, "url"), merged_props)
         scm_repo = normalize_scm_url(project_url)
 
     parent_coords: Optional[tuple[str, str, str]] = None
@@ -119,7 +166,7 @@ def parse_pom_scm_and_parent(
         if pg and pa and pv:
             parent_coords = (pg, pa, pv)
 
-    return scm_repo, parent_coords
+    return scm_repo, parent_coords, merged_props
 
 
 @dataclass(frozen=True)
@@ -159,24 +206,42 @@ class SecurityDataClient:
             pass
         return None
 
+    def _urlopen_with_retry(
+        self,
+        url: str,
+        extra_headers: Optional[dict[str, str]] = None,
+        max_retries: int = 3,
+    ) -> Optional[bytes]:
+        """Fetch URL bytes; cache-safe None only on 400/404, retry on 429/5xx, fail loud on 403/429 exhaustion."""
+        headers = {"User-Agent": "bear-inherited-risk-pilot/0.2"}
+        if extra_headers:
+            headers.update(extra_headers)
+        for attempt in range(max_retries):
+            req = urllib.request.Request(url, headers=headers)
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
+                    return resp.read()
+            except urllib.error.HTTPError as exc:
+                if exc.code in (400, 404):
+                    return None
+                if exc.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
+                    retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                    delay = float(retry_after) if retry_after and retry_after.isdigit() else float(2**attempt)
+                    time.sleep(min(delay, 10.0))
+                    continue
+                raise
+        return None
+
     def _get_text(
         self, url: str, extra_headers: Optional[dict[str, str]] = None
     ) -> Optional[str]:
         if url in self._text_cache:
             return self._text_cache[url]
-
-        headers = {"User-Agent": "bear-inherited-risk-pilot/0.2"}
-        if extra_headers:
-            headers.update(extra_headers)
-        req = urllib.request.Request(url, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                text = resp.read().decode("utf-8", errors="replace")
-        except urllib.error.HTTPError as exc:
-            if exc.code in (400, 403, 404, 429):
-                self._text_cache[url] = None
-                return None
-            raise
+        raw = self._urlopen_with_retry(url, extra_headers=extra_headers)
+        if raw is None:
+            self._text_cache[url] = None
+            return None
+        text = raw.decode("utf-8", errors="replace")
         self._text_cache[url] = text
         return text
 
@@ -185,19 +250,11 @@ class SecurityDataClient:
     ) -> Optional[dict[str, Any]]:
         if url in self._json_cache:
             return self._json_cache[url]
-
-        headers = {"User-Agent": "bear-inherited-risk-pilot/0.2"}
-        if extra_headers:
-            headers.update(extra_headers)
-        req = urllib.request.Request(url, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            if exc.code in (400, 403, 404, 429):
-                self._json_cache[url] = None
-                return None
-            raise
+        raw = self._urlopen_with_retry(url, extra_headers=extra_headers)
+        if raw is None:
+            self._json_cache[url] = None
+            return None
+        data = json.loads(raw.decode("utf-8"))
         self._json_cache[url] = data
         return data
 
@@ -264,13 +321,14 @@ class SecurityDataClient:
     def _fetch_maven_pom_repo(
         self, group_id: str, artifact_id: str, version: str, max_depth: int = 2
     ) -> Optional[str]:
-        """Fallback to Maven Central POM <scm> (including parent POMs) when deps.dev has no repo."""
+        """Fallback to Maven Central POM <scm> (including parent POMs and properties)."""
         curr: Optional[tuple[str, str, str]] = (group_id, artifact_id, version)
+        inherited_props: dict[str, str] = {}
         for _ in range(max_depth + 1):
             if curr is None:
                 return None
             g, a, v = curr
-            if "${" in g or "${" in a or "${" in v:
+            if (g, a) in _SUPER_POMS or "${" in g or "${" in a or "${" in v:
                 return None
             group_path = g.replace(".", "/")
             pom_url = (
@@ -279,7 +337,9 @@ class SecurityDataClient:
             xml_text = self._get_text(pom_url)
             if not xml_text:
                 return None
-            repo, parent = parse_pom_scm_and_parent(xml_text)
+            repo, parent, inherited_props = parse_pom_scm_and_parent(
+                xml_text, inherited_props=inherited_props
+            )
             if repo:
                 return repo
             curr = parent
@@ -325,7 +385,13 @@ class SecurityDataClient:
             if self._github_token
             else None
         )
-        data = self._get_json(f"https://api.github.com/repos/{slug}", extra_headers=headers)
+        try:
+            data = self._get_json(f"https://api.github.com/repos/{slug}", extra_headers=headers)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (403, 429):
+                # Do not poison cache or mask missing Scorecard data on transient GitHub rate limit.
+                return None
+            raise
         full_name = data.get("full_name") if data else None
         canonical = (
             f"github.com/{full_name}"
@@ -363,11 +429,22 @@ class SecurityDataClient:
             return self._scorecard_cache[project_id]
 
         canonical = self._canonicalize_github_project(project_id)
-        result: Optional[ScorecardResult] = None
+        candidates: list[str] = []
         if canonical:
-            result = self._query_scorecard_raw(canonical)
-        if result is None and canonical != project_id:
-            result = self._query_scorecard_raw(project_id)
+            candidates.append(canonical)
+        if project_id not in candidates:
+            candidates.append(project_id)
+        for key in (canonical, project_id):
+            if key:
+                alias = KNOWN_REPO_ALIASES.get(key.lower()) or KNOWN_REPO_ALIASES.get(key)
+                if alias and alias not in candidates:
+                    candidates.append(alias)
+
+        result: Optional[ScorecardResult] = None
+        for candidate in candidates:
+            result = self._query_scorecard_raw(candidate)
+            if result is not None:
+                break
 
         self._scorecard_cache[project_id] = result
         return result

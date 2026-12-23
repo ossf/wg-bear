@@ -64,7 +64,7 @@ def render_report(roots: list[RootAnalysis], summary: dict) -> str:
         "",
         "## 1. Per-Ecosystem Summary",
         "",
-        "| Ecosystem | Roots | Roots >= 6.0 | Good Roots w/ Inherited Risk | Deps Analyzed | Scored (Stale >90d) / No Repo / No Scorecard | Weak Deps (<6.0) [Direct / Transitive] | OSV Vuln Deps [Direct / Transitive] |",
+        "| Ecosystem | Roots (No Graph) | Good Roots (>= 6.0, w/ Graph) | Good w/ Inherited Risk | Deps Analyzed | Scored (Stale >90d) / No Repo / No Scorecard | Weak Deps (<6.0) [Direct / Transitive] | OSV Vuln Deps [Direct / Transitive] |",
         "|---|---:|---:|---:|---:|---|---:|---:|",
     ]
 
@@ -73,8 +73,10 @@ def render_report(roots: list[RootAnalysis], summary: dict) -> str:
         weak = data["weak_dependencies"]
         vuln = data["vulnerable_dependencies"]
         stale = cov.get("stale_over_90d", 0)
+        no_graph = data.get("roots_no_graph", 0)
+        good_graph = data.get("good_roots_with_graph", data["good_roots_count"])
         lines.append(
-            f"| {eco} | {data['roots_analyzed']} | {data['good_roots_count']} | "
+            f"| {eco} | {data['roots_analyzed']} ({no_graph}) | {good_graph} ({data['good_roots_count']} total) | "
             f"{data['good_roots_with_inherited_risk']} | {data['dependencies_total']} | "
             f"{cov['scored']} ({stale}) / {cov['no_repo']} / {cov['no_scorecard']} | "
             f"{weak['total']} ({weak['direct']} / {weak['transitive']}) | "
@@ -99,9 +101,14 @@ def render_report(roots: list[RootAnalysis], summary: dict) -> str:
             if d.scorecard_score is not None and d.scorecard_score < 6.0
         )
         vuln_cnt = sum(1 for d in r.dependencies if d.osv_ids)
+        deps_cell = (
+            "no_graph"
+            if r.graph_status != "resolved"
+            else f"{len(r.dependencies)} ({direct_cnt} / {trans_cnt})"
+        )
         lines.append(
             f"| {r.system} | `{r.name}` | `{r.version}` | {sc} | {len(r.osv_ids)} | "
-            f"{len(r.dependencies)} ({direct_cnt} / {trans_cnt}) | {scored_cnt} | {weak_cnt} | {vuln_cnt} |"
+            f"{deps_cell} | {scored_cnt} | {weak_cnt} | {vuln_cnt} |"
         )
 
     lines.extend(["", "## 3. Most Common Failing Scorecard Checks (Score < 5, excluding -1)", ""])

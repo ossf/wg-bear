@@ -272,41 +272,89 @@ class SecurityDataClient:
         with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
-    def fetch_default_version(
+    def fetch_candidate_versions(
         self, system: str, name: str, allow_prerelease: bool = False
-    ) -> Optional[str]:
+    ) -> list[str]:
+        """Return candidate package versions ordered preferred/newest first."""
         encoded_name = urllib.parse.quote(name, safe="")
         url = f"https://api.deps.dev/v3/systems/{system.lower()}/packages/{encoded_name}"
         data = self._get_json(url)
         if not data:
-            return None
+            return []
 
         versions = data.get("versions") or []
+        all_versions = [
+            entry.get("versionKey", {}).get("version")
+            for entry in versions
+            if isinstance(entry.get("versionKey", {}).get("version"), str)
+        ]
+        if not all_versions:
+            return []
+
         default_ver: Optional[str] = None
         for entry in versions:
             ver = entry.get("versionKey", {}).get("version")
             if entry.get("isDefault") and isinstance(ver, str):
                 default_ver = ver
-                if allow_prerelease or not is_prerelease_version(ver):
-                    return ver
+                break
+
+        candidates: list[str] = []
+        if allow_prerelease:
+            if default_ver:
+                candidates.append(default_ver)
+            for ver in sorted(all_versions, key=_numeric_version_key, reverse=True):
+                if ver not in candidates:
+                    candidates.append(ver)
+            return candidates
 
         # If deps.dev marked an alpha/beta/dev version as default, prefer the
         # highest numeric stable release (deps.dev sorts versions lexicographically).
-        if not allow_prerelease:
-            stable_versions = [
-                entry.get("versionKey", {}).get("version")
-                for entry in versions
-                if isinstance(entry.get("versionKey", {}).get("version"), str)
-                and not is_prerelease_version(entry["versionKey"]["version"])
-            ]
-            if stable_versions:
-                return max(stable_versions, key=_numeric_version_key)
+        stable_versions = [v for v in all_versions if not is_prerelease_version(v)]
+        if default_ver and not is_prerelease_version(default_ver):
+            candidates.append(default_ver)
+        for ver in sorted(stable_versions, key=_numeric_version_key, reverse=True):
+            if ver not in candidates:
+                candidates.append(ver)
 
+        if candidates:
+            return candidates
         if default_ver:
-            return default_ver
-        if versions:
-            return versions[-1].get("versionKey", {}).get("version")
-        return None
+            return [default_ver]
+        return [all_versions[-1]]
+
+    def fetch_default_version(
+        self, system: str, name: str, allow_prerelease: bool = False
+    ) -> Optional[str]:
+        candidates = self.fetch_candidate_versions(
+            system, name, allow_prerelease=allow_prerelease
+        )
+        return candidates[0] if candidates else None
+
+    def fetch_version_with_graph(
+        self,
+        system: str,
+        name: str,
+        allow_prerelease: bool = False,
+        max_candidates: int = 8,
+    ) -> tuple[Optional[str], Optional[str]]:
+        """Select newest stable version with a deps.dev dependency graph.
+
+        Returns ``(selected_version, fallback_from_version)`` where
+        ``fallback_from_version`` is populated when an earlier stable version had
+        to be used because the preferred release lacked a graph.
+        """
+        candidates = self.fetch_candidate_versions(
+            system, name, allow_prerelease=allow_prerelease
+        )
+        if not candidates:
+            return None, None
+        preferred = candidates[0]
+        for candidate in candidates[:max_candidates]:
+            nodes, _ = self.fetch_dependency_graph(system, name, candidate)
+            if nodes:
+                fallback_from = preferred if candidate != preferred else None
+                return candidate, fallback_from
+        return preferred, None
 
     def fetch_version_metadata(
         self, system: str, name: str, version: str

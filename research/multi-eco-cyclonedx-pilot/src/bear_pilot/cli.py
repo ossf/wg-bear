@@ -106,9 +106,27 @@ def render_report(roots: list[RootAnalysis], summary: dict) -> str:
             if r.graph_status != "resolved"
             else f"{len(r.dependencies)} ({direct_cnt} / {trans_cnt})"
         )
+        version_cell = (
+            f"`{r.version}` (from `{r.fallback_from_version}`)"
+            if r.fallback_from_version
+            else f"`{r.version}`"
+        )
         lines.append(
-            f"| {r.system} | `{r.name}` | `{r.version}` | {sc} | {len(r.osv_ids)} | "
+            f"| {r.system} | `{r.name}` | {version_cell} | {sc} | {len(r.osv_ids)} | "
             f"{deps_cell} | {scored_cnt} | {weak_cnt} | {vuln_cnt} |"
+        )
+
+    fallbacks = [r for r in roots if r.fallback_from_version]
+    if fallbacks:
+        fb_list = ", ".join(
+            f"`{r.name}` (`{r.fallback_from_version}` -> `{r.version}`)"
+            for r in fallbacks
+        )
+        lines.extend(
+            [
+                "",
+                f"> **Version Fallback Note:** Where the newest `deps.dev` stable release had no dependency graph yet, the pilot selected the newest stable release with a resolved graph: {fb_list}.",
+            ]
         )
 
     lines.extend(["", "## 3. Most Common Failing Scorecard Checks (Score < 5, excluding -1)", ""])
@@ -172,13 +190,19 @@ def main() -> None:
     roots: list[RootAnalysis] = []
 
     for system, pkg_name in DEFAULT_SAMPLE:
-        version = client.fetch_default_version(system, pkg_name)
+        version, fallback_from = client.fetch_version_with_graph(system, pkg_name)
         if not version:
             continue
-        print(f"Analyzing {system} {pkg_name}@{version}...")
+        fb_note = f" (fallback from {fallback_from})" if fallback_from else ""
+        print(f"Analyzing {system} {pkg_name}@{version}{fb_note}...")
         roots.append(
             analyze_root_package(
-                client, system, pkg_name, version, max_deps=args.max_deps
+                client,
+                system,
+                pkg_name,
+                version,
+                max_deps=args.max_deps,
+                fallback_from_version=fallback_from,
             )
         )
 

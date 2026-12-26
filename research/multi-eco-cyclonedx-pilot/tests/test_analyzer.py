@@ -271,3 +271,66 @@ def test_urlopen_does_not_cache_429_as_404(monkeypatch):
         assert exc.code == 429
     assert calls == 3
     assert "https://api.securityscorecards.dev/projects/github.com/org/repo" not in client._json_cache
+
+
+def test_fetch_version_with_graph_falls_back_to_newest_stable_with_graph():
+    client = SecurityDataClient()
+    client._json_cache["https://api.deps.dev/v3/systems/npm/packages/axios"] = {
+        "versions": [
+            {"versionKey": {"version": "1.21.0"}, "isDefault": False},
+            {"versionKey": {"version": "1.22.0"}, "isDefault": False},
+            {"versionKey": {"version": "1.23.0-rc.1"}, "isDefault": False},
+            {"versionKey": {"version": "1.23.0"}, "isDefault": True},
+        ]
+    }
+    # 1.23.0 lacks a graph yet; 1.22.0 has one (1.23.0-rc.1 is skipped as prerelease).
+    client._json_cache[
+        "https://api.deps.dev/v3/systems/npm/packages/axios/versions/1.23.0:dependencies"
+    ] = None
+    client._json_cache[
+        "https://api.deps.dev/v3/systems/npm/packages/axios/versions/1.22.0:dependencies"
+    ] = {
+        "nodes": [{"versionKey": {"system": "NPM", "name": "axios", "version": "1.22.0"}, "relation": "SELF"}],
+        "edges": [],
+    }
+    selected, fallback_from = client.fetch_version_with_graph("NPM", "axios")
+    assert selected == "1.22.0"
+    assert fallback_from == "1.23.0"
+
+    # When no candidate has a graph, preserve preferred version without claiming fallback.
+    client._json_cache[
+        "https://api.deps.dev/v3/systems/npm/packages/axios/versions/1.22.0:dependencies"
+    ] = None
+    client._json_cache[
+        "https://api.deps.dev/v3/systems/npm/packages/axios/versions/1.21.0:dependencies"
+    ] = None
+    selected_none, fallback_none = client.fetch_version_with_graph("NPM", "axios")
+    assert selected_none == "1.23.0"
+    assert fallback_none is None
+
+
+def test_render_report_notes_version_fallback():
+    from bear_pilot.cli import render_report
+
+    provider = FakeProvider(
+        graphs={
+            ("NPM", "axios", "1.22.0"): (
+                [
+                    {"versionKey": {"system": "NPM", "name": "axios", "version": "1.22.0"}, "relation": "SELF"},
+                    {"versionKey": {"system": "NPM", "name": "follow-redirects", "version": "1.15.9"}, "relation": "DIRECT"},
+                ],
+                [{"fromNode": 0, "toNode": 1}],
+            )
+        },
+        repos={("NPM", "axios", "1.22.0"): "github.com/axios/axios"},
+        scorecards={"github.com/axios/axios": ScorecardResult(score=7.4, checks={})},
+        osv={},
+    )
+    root = analyze_root_package(
+        provider, "NPM", "axios", "1.22.0", fallback_from_version="1.23.0"
+    )
+    summary = summarize_study([root])
+    report = render_report([root], summary)
+    assert "`1.22.0` (from `1.23.0`)" in report
+    assert "Version Fallback Note:" in report
+    assert "`axios` (`1.23.0` -> `1.22.0`)" in report

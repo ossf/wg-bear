@@ -7,75 +7,75 @@
     "ecosystems": {
       "MAVEN": {
         "roots_analyzed": 9,
-        "roots_no_graph": 3,
+        "roots_no_graph": 0,
         "good_roots_count": 7,
-        "good_roots_with_graph": 4,
-        "good_roots_with_inherited_risk": 4,
-        "good_roots_with_weak_dep": 4,
+        "good_roots_with_graph": 7,
+        "good_roots_with_inherited_risk": 5,
+        "good_roots_with_weak_dep": 5,
         "good_roots_with_osv_dep": 0,
-        "dependencies_total": 63,
+        "dependencies_total": 74,
         "scorecard_coverage": {
-          "scored": 56,
+          "scored": 68,
           "stale_over_90d": 1,
           "no_repo": 6,
-          "no_scorecard": 1
+          "no_scorecard": 0
         },
         "weak_dependencies": {
-          "total": 26,
-          "direct": 25,
+          "total": 27,
+          "direct": 26,
           "transitive": 1
         },
         "vulnerable_dependencies": {
-          "total": 7,
-          "direct": 7,
+          "total": 8,
+          "direct": 8,
           "transitive": 0
         },
         "top_failing_checks": [
           [
             "CII-Best-Practices",
-            63
+            75
           ],
           [
             "Code-Review",
-            44
+            48
           ],
           [
             "Fuzzing",
-            38
+            40
           ],
           [
             "SAST",
-            37
+            40
           ],
           [
             "Branch-Protection",
-            34
+            38
           ],
           [
             "Token-Permissions",
-            27
+            34
           ]
         ]
       },
       "NPM": {
         "roots_analyzed": 9,
-        "roots_no_graph": 2,
+        "roots_no_graph": 0,
         "good_roots_count": 7,
-        "good_roots_with_graph": 5,
-        "good_roots_with_inherited_risk": 5,
-        "good_roots_with_weak_dep": 5,
+        "good_roots_with_graph": 7,
+        "good_roots_with_inherited_risk": 7,
+        "good_roots_with_weak_dep": 7,
         "good_roots_with_osv_dep": 1,
-        "dependencies_total": 205,
+        "dependencies_total": 273,
         "scorecard_coverage": {
-          "scored": 171,
-          "stale_over_90d": 13,
+          "scored": 218,
+          "stale_over_90d": 15,
           "no_repo": 2,
-          "no_scorecard": 32
+          "no_scorecard": 53
         },
         "weak_dependencies": {
-          "total": 122,
-          "direct": 53,
-          "transitive": 69
+          "total": 161,
+          "direct": 63,
+          "transitive": 98
         },
         "vulnerable_dependencies": {
           "total": 3,
@@ -85,37 +85,37 @@
         "top_failing_checks": [
           [
             "CII-Best-Practices",
-            176
+            223
           ],
           [
             "Fuzzing",
-            176
+            223
           ],
           [
             "SAST",
-            132
+            174
           ],
           [
             "Code-Review",
-            131
+            169
           ],
           [
             "Branch-Protection",
-            127
+            155
           ],
           [
             "Maintained",
-            118
+            149
           ]
         ]
       },
       "PYPI": {
         "roots_analyzed": 9,
         "roots_no_graph": 0,
-        "good_roots_count": 8,
-        "good_roots_with_graph": 8,
-        "good_roots_with_inherited_risk": 5,
-        "good_roots_with_weak_dep": 5,
+        "good_roots_count": 7,
+        "good_roots_with_graph": 7,
+        "good_roots_with_inherited_risk": 4,
+        "good_roots_with_weak_dep": 4,
         "good_roots_with_osv_dep": 0,
         "dependencies_total": 52,
         "scorecard_coverage": {
@@ -137,23 +137,23 @@
         "top_failing_checks": [
           [
             "CII-Best-Practices",
-            50
+            48
           ],
           [
             "SAST",
-            32
+            30
           ],
           [
             "Pinned-Dependencies",
-            27
-          ],
-          [
-            "Token-Permissions",
             26
           ],
           [
+            "Token-Permissions",
+            25
+          ],
+          [
             "Branch-Protection",
-            24
+            23
           ],
           [
             "Code-Review",
@@ -166,8 +166,9 @@
       {
         "system": "NPM",
         "name": "debug",
-        "dependent_root_count": 6,
+        "dependent_root_count": 7,
         "dependent_roots": [
+          "NPM:axios",
           "NPM:eslint",
           "NPM:express",
           "NPM:mocha",
@@ -183,8 +184,9 @@
       {
         "system": "NPM",
         "name": "ms",
-        "dependent_root_count": 5,
+        "dependent_root_count": 6,
         "dependent_roots": [
+          "NPM:axios",
           "NPM:express",
           "NPM:mocha",
           "NPM:nodemon",
@@ -193,6 +195,20 @@
         ],
         "weak_scorecard_versions": [
           "2.1.3"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "MAVEN",
+        "name": "org.slf4j:slf4j-api",
+        "dependent_root_count": 3,
+        "dependent_roots": [
+          "MAVEN:io.dropwizard.metrics:metrics-core",
+          "MAVEN:org.apache.httpcomponents.client5:httpclient5",
+          "MAVEN:org.apache.kafka:kafka-clients"
+        ],
+        "weak_scorecard_versions": [
+          "1.7.36"
         ],
         "vulnerable_versions": {}
       },
@@ -267,15 +283,29 @@
         "vulnerable_versions": {}
       },
       {
-        "system": "MAVEN",
-        "name": "org.slf4j:slf4j-api",
+        "system": "NPM",
+        "name": "ajv",
         "dependent_root_count": 2,
         "dependent_roots": [
-          "MAVEN:io.dropwizard.metrics:metrics-core",
-          "MAVEN:org.apache.kafka:kafka-clients"
+          "NPM:eslint",
+          "NPM:webpack"
         ],
         "weak_scorecard_versions": [
-          "1.7.36"
+          "6.15.0",
+          "8.20.0"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
+        "name": "asynckit",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "0.4.0"
         ],
         "vulnerable_versions": {}
       },
@@ -308,6 +338,19 @@
       },
       {
         "system": "NPM",
+        "name": "combined-stream",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "1.0.8"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
         "name": "cookie-signature",
         "dependent_root_count": 2,
         "dependent_roots": [
@@ -316,6 +359,71 @@
         ],
         "weak_scorecard_versions": [
           "1.2.2"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
+        "name": "delayed-stream",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "1.0.0"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
+        "name": "es-set-tostringtag",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "2.1.0"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
+        "name": "form-data",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "4.0.7"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
+        "name": "function-bind",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "1.1.2"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
+        "name": "get-intrinsic",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "1.3.1"
         ],
         "vulnerable_versions": {}
       },
@@ -349,6 +457,19 @@
       },
       {
         "system": "NPM",
+        "name": "hasown",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "2.0.4"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
         "name": "is-glob",
         "dependent_root_count": 2,
         "dependent_roots": [
@@ -357,19 +478,6 @@
         ],
         "weak_scorecard_versions": [
           "4.0.3"
-        ],
-        "vulnerable_versions": {}
-      },
-      {
-        "system": "NPM",
-        "name": "once",
-        "dependent_root_count": 2,
-        "dependent_roots": [
-          "NPM:express",
-          "NPM:supertest"
-        ],
-        "weak_scorecard_versions": [
-          "1.4.0"
         ],
         "vulnerable_versions": {}
       },
@@ -482,13 +590,13 @@
           "depth": 1,
           "source_repo": "github.com/kjd/idna",
           "scorecard_status": "scored",
-          "scorecard_score": 8.7,
+          "scorecard_score": 8.6,
           "failing_checks": [
             "CII-Best-Practices",
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-17T03:38:45Z"
+          "scorecard_date": "2026-12-24T03:39:03Z"
         },
         {
           "system": "PYPI",
@@ -502,11 +610,12 @@
             "Signed-Releases"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-20T04:42:14Z"
+          "scorecard_date": "2026-12-25T14:56:31Z"
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
@@ -627,21 +736,17 @@
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
       "name": "pytest",
       "version": "9.2.0",
       "source_repo": "github.com/pytest-dev/pytest",
-      "scorecard_status": "scored",
-      "scorecard_score": 7.9,
-      "failing_checks": [
-        "Branch-Protection",
-        "CII-Best-Practices",
-        "Fuzzing",
-        "SAST"
-      ],
+      "scorecard_status": "no_scorecard",
+      "scorecard_score": null,
+      "failing_checks": [],
       "osv_ids": [],
       "dependencies": [
         {
@@ -708,8 +813,9 @@
           "scorecard_date": "2026-11-30"
         }
       ],
-      "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "scorecard_date": null,
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
@@ -846,17 +952,18 @@
           "depth": 2,
           "source_repo": "github.com/kjd/idna",
           "scorecard_status": "scored",
-          "scorecard_score": 8.7,
+          "scorecard_score": 8.6,
           "failing_checks": [
             "CII-Best-Practices",
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-17T03:38:45Z"
+          "scorecard_date": "2026-12-24T03:39:03Z"
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
@@ -1118,7 +1225,8 @@
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
@@ -1200,22 +1308,17 @@
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
       "name": "httpx",
       "version": "0.29.0",
       "source_repo": "github.com/encode/httpx",
-      "scorecard_status": "scored",
-      "scorecard_score": 5.7,
-      "failing_checks": [
-        "CII-Best-Practices",
-        "Pinned-Dependencies",
-        "SAST",
-        "Security-Policy",
-        "Token-Permissions"
-      ],
+      "scorecard_status": "no_scorecard",
+      "scorecard_score": null,
+      "failing_checks": [],
       "osv_ids": [],
       "dependencies": [
         {
@@ -1280,13 +1383,13 @@
           "depth": 1,
           "source_repo": "github.com/kjd/idna",
           "scorecard_status": "scored",
-          "scorecard_score": 8.7,
+          "scorecard_score": 8.6,
           "failing_checks": [
             "CII-Best-Practices",
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-17T03:38:45Z"
+          "scorecard_date": "2026-12-24T03:39:03Z"
         },
         {
           "system": "PYPI",
@@ -1323,8 +1426,9 @@
           "scorecard_date": "2026-11-23"
         }
       ],
-      "scorecard_date": "2026-12-14",
-      "graph_status": "resolved"
+      "scorecard_date": null,
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
@@ -1400,7 +1504,8 @@
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "PYPI",
@@ -1430,7 +1535,7 @@
             "Pinned-Dependencies"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-22T19:34:54Z"
+          "scorecard_date": "2026-12-26T04:25:27Z"
         },
         {
           "system": "PYPI",
@@ -1469,7 +1574,8 @@
         }
       ],
       "scorecard_date": "2026-12-21T05:22:01Z",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "NPM",
@@ -1516,7 +1622,7 @@
             "Fuzzing"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-20T14:22:59Z"
+          "scorecard_date": "2026-12-23T15:46:06Z"
         },
         {
           "system": "NPM",
@@ -1804,20 +1910,11 @@
           "version": "1.4.0",
           "depth": 1,
           "source_repo": "github.com/isaacs/once",
-          "scorecard_status": "scored",
-          "scorecard_score": 3.6,
-          "failing_checks": [
-            "Branch-Protection",
-            "CII-Best-Practices",
-            "Code-Review",
-            "Fuzzing",
-            "Maintained",
-            "Pinned-Dependencies",
-            "SAST",
-            "Token-Permissions"
-          ],
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
           "osv_ids": [],
-          "scorecard_date": "2026-11-09"
+          "scorecard_date": null
         },
         {
           "system": "NPM",
@@ -1982,19 +2079,11 @@
           "version": "1.1.2",
           "depth": 1,
           "source_repo": "github.com/jshttp/vary",
-          "scorecard_status": "scored",
-          "scorecard_score": 6.1,
-          "failing_checks": [
-            "Branch-Protection",
-            "CI-Tests",
-            "CII-Best-Practices",
-            "Code-Review",
-            "Fuzzing",
-            "Maintained",
-            "Vulnerabilities"
-          ],
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
           "osv_ids": [],
-          "scorecard_date": "2026-12-22T02:40:05Z"
+          "scorecard_date": null
         },
         {
           "system": "NPM",
@@ -2215,7 +2304,8 @@
         }
       ],
       "scorecard_date": "2026-12-21T21:19:15Z",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "NPM",
@@ -2620,20 +2710,11 @@
           "version": "7.1.3",
           "depth": 2,
           "source_repo": "github.com/isaacs/minipass",
-          "scorecard_status": "scored",
-          "scorecard_score": 3.4,
-          "failing_checks": [
-            "Branch-Protection",
-            "CII-Best-Practices",
-            "Code-Review",
-            "Fuzzing",
-            "Maintained",
-            "Pinned-Dependencies",
-            "SAST",
-            "Token-Permissions"
-          ],
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
           "osv_ids": [],
-          "scorecard_date": "2026-11-30"
+          "scorecard_date": null
         },
         {
           "system": "NPM",
@@ -2716,7 +2797,8 @@
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "NPM",
@@ -2897,18 +2979,11 @@
           "version": "3.1.1",
           "depth": 1,
           "source_repo": "github.com/isaacs/node-touch",
-          "scorecard_status": "scored",
-          "scorecard_score": 3.0,
-          "failing_checks": [
-            "Branch-Protection",
-            "CII-Best-Practices",
-            "Code-Review",
-            "Fuzzing",
-            "Maintained",
-            "SAST"
-          ],
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
           "osv_ids": [],
-          "scorecard_date": "2026-11-16"
+          "scorecard_date": null
         },
         {
           "system": "NPM",
@@ -3291,7 +3366,8 @@
         }
       ],
       "scorecard_date": "2026-11-23",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "NPM",
@@ -3671,20 +3747,11 @@
           "version": "1.4.0",
           "depth": 3,
           "source_repo": "github.com/isaacs/once",
-          "scorecard_status": "scored",
-          "scorecard_score": 3.6,
-          "failing_checks": [
-            "Branch-Protection",
-            "CII-Best-Practices",
-            "Code-Review",
-            "Fuzzing",
-            "Maintained",
-            "Pinned-Dependencies",
-            "SAST",
-            "Token-Permissions"
-          ],
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
           "osv_ids": [],
-          "scorecard_date": "2026-11-09"
+          "scorecard_date": null
         },
         {
           "system": "NPM",
@@ -3816,19 +3883,11 @@
           "version": "1.0.2",
           "depth": 4,
           "source_repo": "github.com/inspect-js/has-tostringtag",
-          "scorecard_status": "scored",
-          "scorecard_score": 3.8,
-          "failing_checks": [
-            "CII-Best-Practices",
-            "Code-Review",
-            "Fuzzing",
-            "Maintained",
-            "Pinned-Dependencies",
-            "SAST",
-            "Token-Permissions"
-          ],
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
           "osv_ids": [],
-          "scorecard_date": "2026-11-02"
+          "scorecard_date": null
         },
         {
           "system": "NPM",
@@ -3983,7 +4042,8 @@
         }
       ],
       "scorecard_date": null,
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "NPM",
@@ -4299,19 +4359,11 @@
           "version": "1.1.2",
           "depth": 2,
           "source_repo": "github.com/jshttp/vary",
-          "scorecard_status": "scored",
-          "scorecard_score": 6.1,
-          "failing_checks": [
-            "Branch-Protection",
-            "CI-Tests",
-            "CII-Best-Practices",
-            "Code-Review",
-            "Fuzzing",
-            "Maintained",
-            "Vulnerabilities"
-          ],
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
           "osv_ids": [],
-          "scorecard_date": "2026-12-22T02:40:05Z"
+          "scorecard_date": null
         },
         {
           "system": "NPM",
@@ -4364,16 +4416,17 @@
             "Vulnerabilities"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-22T14:52:58Z"
+          "scorecard_date": "2026-12-24T15:19:59Z"
         }
       ],
       "scorecard_date": "2026-12-14",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "NPM",
       "name": "axios",
-      "version": "1.23.0",
+      "version": "1.22.0",
       "source_repo": "github.com/axios/axios",
       "scorecard_status": "scored",
       "scorecard_score": 7.4,
@@ -4383,9 +4436,491 @@
         "SAST"
       ],
       "osv_ids": [],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "system": "NPM",
+          "name": "follow-redirects",
+          "version": "1.16.3",
+          "depth": 1,
+          "source_repo": "github.com/follow-redirects/follow-redirects",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.7,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Pinned-Dependencies",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "form-data",
+          "version": "4.0.7",
+          "depth": 1,
+          "source_repo": "github.com/form-data/form-data",
+          "scorecard_status": "scored",
+          "scorecard_score": 4.2,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "https-proxy-agent",
+          "version": "5.0.1",
+          "depth": 1,
+          "source_repo": "github.com/tootallnate/node-https-proxy-agent",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.9,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "License",
+            "Pinned-Dependencies",
+            "SAST",
+            "Security-Policy",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "agent-base",
+          "version": "6.0.2",
+          "depth": 2,
+          "source_repo": "github.com/tootallnate/node-agent-base",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.6,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "License",
+            "Maintained",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "asynckit",
+          "version": "0.4.0",
+          "depth": 2,
+          "source_repo": "github.com/alexindigo/asynckit",
+          "scorecard_status": "scored",
+          "scorecard_score": 2.0,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "combined-stream",
+          "version": "1.0.8",
+          "depth": 2,
+          "source_repo": "github.com/felixge/node-combined-stream",
+          "scorecard_status": "scored",
+          "scorecard_score": 2.1,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "debug",
+          "version": "4.4.3",
+          "depth": 2,
+          "source_repo": "github.com/debug-js/debug",
+          "scorecard_status": "scored",
+          "scorecard_score": 2.8,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-07"
+        },
+        {
+          "system": "NPM",
+          "name": "es-set-tostringtag",
+          "version": "2.1.0",
+          "depth": 2,
+          "source_repo": "github.com/es-shims/es-set-tostringtag",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.8,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "hasown",
+          "version": "2.0.4",
+          "depth": 2,
+          "source_repo": "github.com/inspect-js/hasown",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.8,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-02"
+        },
+        {
+          "system": "NPM",
+          "name": "mime-types",
+          "version": "2.1.35",
+          "depth": 2,
+          "source_repo": "github.com/jshttp/mime-types",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.9,
+          "failing_checks": [
+            "Branch-Protection",
+            "CI-Tests",
+            "CII-Best-Practices",
+            "Fuzzing",
+            "Maintained"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-22T02:39:43Z"
+        },
+        {
+          "system": "NPM",
+          "name": "delayed-stream",
+          "version": "1.0.0",
+          "depth": 3,
+          "source_repo": "github.com/felixge/node-delayed-stream",
+          "scorecard_status": "scored",
+          "scorecard_score": 2.0,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "es-errors",
+          "version": "1.3.0",
+          "depth": 3,
+          "source_repo": "github.com/ljharb/es-errors",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "function-bind",
+          "version": "1.1.2",
+          "depth": 3,
+          "source_repo": "github.com/raynos/function-bind",
+          "scorecard_status": "scored",
+          "scorecard_score": 4.5,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "get-intrinsic",
+          "version": "1.3.1",
+          "depth": 3,
+          "source_repo": "github.com/ljharb/get-intrinsic",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.8,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-23"
+        },
+        {
+          "system": "NPM",
+          "name": "has-tostringtag",
+          "version": "1.0.2",
+          "depth": 3,
+          "source_repo": "github.com/inspect-js/has-tostringtag",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "mime-db",
+          "version": "1.52.0",
+          "depth": 3,
+          "source_repo": "github.com/jshttp/mime-db",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.6,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-08-24T21:42:25Z"
+        },
+        {
+          "system": "NPM",
+          "name": "ms",
+          "version": "2.1.3",
+          "depth": 3,
+          "source_repo": "github.com/vercel/ms",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.0,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "async-function",
+          "version": "1.0.0",
+          "depth": 4,
+          "source_repo": "github.com/ljharb/async-function",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "async-generator-function",
+          "version": "1.0.0",
+          "depth": 4,
+          "source_repo": "github.com/ljharb/async-generator-function",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "call-bind-apply-helpers",
+          "version": "1.0.2",
+          "depth": 4,
+          "source_repo": "github.com/ljharb/call-bind-apply-helpers",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "es-define-property",
+          "version": "1.0.1",
+          "depth": 4,
+          "source_repo": "github.com/ljharb/es-define-property",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "es-object-atoms",
+          "version": "1.1.2",
+          "depth": 4,
+          "source_repo": "github.com/ljharb/es-object-atoms",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "generator-function",
+          "version": "2.0.1",
+          "depth": 4,
+          "source_repo": "github.com/timothygu/generator-function",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.1,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Security-Policy",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "get-proto",
+          "version": "1.0.1",
+          "depth": 4,
+          "source_repo": "github.com/ljharb/get-proto",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "gopd",
+          "version": "1.2.0",
+          "depth": 4,
+          "source_repo": "github.com/ljharb/gopd",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.8,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-23"
+        },
+        {
+          "system": "NPM",
+          "name": "has-symbols",
+          "version": "1.1.0",
+          "depth": 4,
+          "source_repo": "github.com/inspect-js/has-symbols",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.8,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-02"
+        },
+        {
+          "system": "NPM",
+          "name": "math-intrinsics",
+          "version": "1.1.0",
+          "depth": 4,
+          "source_repo": "github.com/es-shims/math-intrinsics",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "dunder-proto",
+          "version": "1.0.1",
+          "depth": 5,
+          "source_repo": "github.com/es-shims/dunder-proto",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        }
+      ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "no_graph"
+      "graph_status": "resolved",
+      "fallback_from_version": "1.23.0"
     },
     {
       "system": "NPM",
@@ -4703,7 +5238,7 @@
             "Security-Policy"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-11-30"
+          "scorecard_date": "2026-12-21"
         },
         {
           "system": "NPM",
@@ -5058,28 +5593,768 @@
             "Token-Permissions"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-11-30"
+          "scorecard_date": "2026-12-21"
         }
       ],
       "scorecard_date": "2026-12-21",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "NPM",
       "name": "webpack",
-      "version": "5.114.2",
+      "version": "5.113.0",
       "source_repo": "github.com/webpack/webpack",
       "scorecard_status": "scored",
-      "scorecard_score": 6.9,
+      "scorecard_score": 6.3,
       "failing_checks": [
         "Binary-Artifacts",
         "Code-Review",
+        "Fuzzing",
         "Vulnerabilities"
       ],
       "osv_ids": [],
-      "dependencies": [],
-      "scorecard_date": "2026-12-23T04:10:21Z",
-      "graph_status": "no_graph"
+      "dependencies": [
+        {
+          "system": "NPM",
+          "name": "@types/estree",
+          "version": "1.0.11",
+          "depth": 1,
+          "source_repo": "github.com/definitelytyped/definitelytyped",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.5,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Fuzzing",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@types/json-schema",
+          "version": "7.0.15",
+          "depth": 1,
+          "source_repo": "github.com/definitelytyped/definitelytyped",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.5,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Fuzzing",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/ast",
+          "version": "1.14.1",
+          "depth": 1,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/wasm-edit",
+          "version": "1.14.1",
+          "depth": 1,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/wasm-parser",
+          "version": "1.14.1",
+          "depth": 1,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "browserslist",
+          "version": "4.29.6",
+          "depth": 1,
+          "source_repo": "github.com/browserslist/browserslist",
+          "scorecard_status": "scored",
+          "scorecard_score": 7.1,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Fuzzing",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "chrome-trace-event",
+          "version": "1.0.4",
+          "depth": 1,
+          "source_repo": "github.com/samccone/chrome-trace-event",
+          "scorecard_status": "scored",
+          "scorecard_score": 2.2,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-02"
+        },
+        {
+          "system": "NPM",
+          "name": "enhanced-resolve",
+          "version": "5.27.2",
+          "depth": 1,
+          "source_repo": "github.com/webpack/enhanced-resolve",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.5,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "events",
+          "version": "3.3.0",
+          "depth": 1,
+          "source_repo": "github.com/gozala/events",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.5,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "graceful-fs",
+          "version": "4.2.12",
+          "depth": 1,
+          "source_repo": "github.com/isaacs/node-graceful-fs",
+          "scorecard_status": "scored",
+          "scorecard_score": 4.0,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "mime-db",
+          "version": "1.54.0",
+          "depth": 1,
+          "source_repo": "github.com/jshttp/mime-db",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.6,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-08-24T21:42:25Z"
+        },
+        {
+          "system": "NPM",
+          "name": "minimizer-webpack-plugin",
+          "version": "5.16.1",
+          "depth": 1,
+          "source_repo": "github.com/webpack/minimizer-webpack-plugin",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "schema-utils",
+          "version": "4.8.7",
+          "depth": 1,
+          "source_repo": "github.com/webpack/schema-utils",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.7,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "tapable",
+          "version": "2.3.6",
+          "depth": 1,
+          "source_repo": "github.com/webpack/tapable",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.9,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "watchpack",
+          "version": "2.6.4",
+          "depth": 1,
+          "source_repo": "github.com/webpack/watchpack",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.2,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "webpack-sources",
+          "version": "3.8.0",
+          "depth": 1,
+          "source_repo": "github.com/webpack/webpack-sources",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/helper-api-error",
+          "version": "1.13.2",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/helper-buffer",
+          "version": "1.14.1",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/helper-numbers",
+          "version": "1.13.2",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/helper-wasm-bytecode",
+          "version": "1.13.2",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/helper-wasm-section",
+          "version": "1.14.1",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/ieee754",
+          "version": "1.13.2",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/leb128",
+          "version": "1.13.2",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/utf8",
+          "version": "1.13.2",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/wasm-gen",
+          "version": "1.14.1",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/wasm-opt",
+          "version": "1.14.1",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/wast-printer",
+          "version": "1.14.1",
+          "depth": 2,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "ajv",
+          "version": "8.20.0",
+          "depth": 2,
+          "source_repo": "github.com/ajv-validator/ajv",
+          "scorecard_status": "scored",
+          "scorecard_score": 4.8,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "ajv-formats",
+          "version": "3.0.1",
+          "depth": 2,
+          "source_repo": "github.com/ajv-validator/ajv-formats",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.5,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Security-Policy",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "ajv-keywords",
+          "version": "5.1.0",
+          "depth": 2,
+          "source_repo": "github.com/epoberezkin/ajv-keywords",
+          "scorecard_status": "scored",
+          "scorecard_score": 3.2,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Security-Policy",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "baseline-browser-mapping",
+          "version": "2.11.44",
+          "depth": 2,
+          "source_repo": "github.com/web-platform-dx/baseline-browser-mapping",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "caniuse-lite",
+          "version": "1.0.30001833",
+          "depth": 2,
+          "source_repo": "github.com/browserslist/caniuse-lite",
+          "scorecard_status": "scored",
+          "scorecard_score": 4.5,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "SAST",
+            "Security-Policy",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "electron-to-chromium",
+          "version": "1.5.506",
+          "depth": 2,
+          "source_repo": "github.com/kilian/electron-to-chromium",
+          "scorecard_status": "scored",
+          "scorecard_score": 4.5,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Pinned-Dependencies",
+            "SAST",
+            "Security-Policy",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "NPM",
+          "name": "jest-worker",
+          "version": "27.5.1",
+          "depth": 2,
+          "source_repo": "github.com/facebook/jest",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.3,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-14"
+        },
+        {
+          "system": "NPM",
+          "name": "node-releases",
+          "version": "2.0.69",
+          "depth": 2,
+          "source_repo": "github.com/chicoxyzzy/node-releases",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "terser",
+          "version": "5.51.4",
+          "depth": 2,
+          "source_repo": "github.com/terser/terser",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.3,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "update-browserslist-db",
+          "version": "1.4.0",
+          "depth": 2,
+          "source_repo": "github.com/browserslist/update-db",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.7,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "SAST",
+            "Security-Policy"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@jridgewell/source-map",
+          "version": "0.3.11",
+          "depth": 3,
+          "source_repo": "github.com/jridgewell/sourcemaps",
+          "scorecard_status": "no_scorecard",
+          "scorecard_score": null,
+          "failing_checks": [],
+          "osv_ids": [],
+          "scorecard_date": null
+        },
+        {
+          "system": "NPM",
+          "name": "@types/node",
+          "version": "26.6.12",
+          "depth": 3,
+          "source_repo": "github.com/definitelytyped/definitelytyped",
+          "scorecard_status": "scored",
+          "scorecard_score": 6.5,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Fuzzing",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "NPM",
+          "name": "@webassemblyjs/floating-point-hex-parser",
+          "version": "1.13.2",
+          "depth": 3,
+          "source_repo": "github.com/xtuc/webassemblyjs",
+          "scorecard_status": "scored",
+          "scorecard_score": 1.7,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        }
+      ],
+      "scorecard_date": "2026-12-26T17:43:04Z",
+      "graph_status": "resolved",
+      "fallback_from_version": "5.114.4"
     },
     {
       "system": "NPM",
@@ -5359,12 +6634,13 @@
         }
       ],
       "scorecard_date": "2026-12-21",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "MAVEN",
       "name": "com.fasterxml.jackson.core:jackson-databind",
-      "version": "2.23.1",
+      "version": "2.23.0",
       "source_repo": "github.com/fasterxml/jackson-databind",
       "scorecard_status": "scored",
       "scorecard_score": 7.9,
@@ -5374,14 +6650,51 @@
         "Code-Review"
       ],
       "osv_ids": [],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "system": "MAVEN",
+          "name": "com.fasterxml.jackson.core:jackson-annotations",
+          "version": "2.23",
+          "depth": 1,
+          "source_repo": "github.com/fasterxml/jackson-annotations",
+          "scorecard_status": "scored",
+          "scorecard_score": 7.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-21"
+        },
+        {
+          "system": "MAVEN",
+          "name": "com.fasterxml.jackson.core:jackson-core",
+          "version": "2.23.0",
+          "depth": 1,
+          "source_repo": "github.com/fasterxml/jackson-core",
+          "scorecard_status": "scored",
+          "scorecard_score": 7.2,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "SAST",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-12-26T01:14:00Z"
+        }
+      ],
       "scorecard_date": "2026-12-21",
-      "graph_status": "no_graph"
+      "graph_status": "resolved",
+      "fallback_from_version": "2.23.1"
     },
     {
       "system": "MAVEN",
       "name": "io.netty:netty-handler",
-      "version": "4.2.22.Final",
+      "version": "4.2.20.Final",
       "source_repo": "github.com/netty/netty",
       "scorecard_status": "scored",
       "scorecard_score": 8.1,
@@ -5390,9 +6703,101 @@
         "Token-Permissions"
       ],
       "osv_ids": [],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "system": "MAVEN",
+          "name": "io.netty:netty-buffer",
+          "version": "4.2.20.Final",
+          "depth": 1,
+          "source_repo": "github.com/netty/netty",
+          "scorecard_status": "scored",
+          "scorecard_score": 8.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "MAVEN",
+          "name": "io.netty:netty-codec-base",
+          "version": "4.2.20.Final",
+          "depth": 1,
+          "source_repo": "github.com/netty/netty",
+          "scorecard_status": "scored",
+          "scorecard_score": 8.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "MAVEN",
+          "name": "io.netty:netty-common",
+          "version": "4.2.20.Final",
+          "depth": 1,
+          "source_repo": "github.com/netty/netty",
+          "scorecard_status": "scored",
+          "scorecard_score": 8.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "MAVEN",
+          "name": "io.netty:netty-resolver",
+          "version": "4.2.20.Final",
+          "depth": 1,
+          "source_repo": "github.com/netty/netty",
+          "scorecard_status": "scored",
+          "scorecard_score": 8.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "MAVEN",
+          "name": "io.netty:netty-transport",
+          "version": "4.2.20.Final",
+          "depth": 1,
+          "source_repo": "github.com/netty/netty",
+          "scorecard_status": "scored",
+          "scorecard_score": 8.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "MAVEN",
+          "name": "io.netty:netty-transport-native-unix-common",
+          "version": "4.2.20.Final",
+          "depth": 1,
+          "source_repo": "github.com/netty/netty",
+          "scorecard_status": "scored",
+          "scorecard_score": 8.1,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Token-Permissions"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        }
+      ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "no_graph"
+      "graph_status": "resolved",
+      "fallback_from_version": "4.2.22.Final"
     },
     {
       "system": "MAVEN",
@@ -5554,7 +6959,8 @@
         }
       ],
       "scorecard_date": "2024-04-22T18:51:19Z",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "MAVEN",
@@ -5587,7 +6993,7 @@
             "GHSA-gm45-99xc-r7wv",
             "GHSA-mcr4-qmvw-px4g"
           ],
-          "scorecard_date": "2026-12-21T18:06:39Z"
+          "scorecard_date": "2026-12-25T06:18:04Z"
         },
         {
           "system": "MAVEN",
@@ -5645,6 +7051,7 @@
           ],
           "osv_ids": [
             "GHSA-gwq9-9ffj-mvrv",
+            "GHSA-pm27-vjq7-f5fv",
             "GHSA-q233-g92q-qxp6",
             "GHSA-xqrx-qh46-34m7"
           ],
@@ -5652,7 +7059,8 @@
         }
       ],
       "scorecard_date": null,
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "MAVEN",
@@ -5695,7 +7103,7 @@
             "GHSA-mcr4-qmvw-px4g",
             "GHSA-xx22-p4ch-683r"
           ],
-          "scorecard_date": "2026-12-21T18:06:39Z"
+          "scorecard_date": "2026-12-25T06:18:04Z"
         },
         {
           "system": "MAVEN",
@@ -5836,7 +7244,7 @@
           "osv_ids": [
             "GHSA-xxph-c9ww-hj94"
           ],
-          "scorecard_date": "2026-12-23T06:40:58Z"
+          "scorecard_date": "2026-12-23T20:34:33Z"
         },
         {
           "system": "MAVEN",
@@ -5903,11 +7311,16 @@
           "version": "1.22.0",
           "depth": 1,
           "source_repo": "github.com/apache/commons-codec",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 7.8,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-12-18T13:33:10Z"
         },
         {
           "system": "MAVEN",
@@ -5924,7 +7337,7 @@
             "Fuzzing"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-21T12:24:22Z"
+          "scorecard_date": "2026-12-24T12:39:21Z"
         },
         {
           "system": "MAVEN",
@@ -6050,7 +7463,9 @@
             "Security-Policy",
             "Token-Permissions"
           ],
-          "osv_ids": [],
+          "osv_ids": [
+            "GHSA-j78m-9g88-c867"
+          ],
           "scorecard_date": "2026-11-30"
         },
         {
@@ -6310,14 +7725,14 @@
           "depth": 1,
           "source_repo": "github.com/apache/commons-math",
           "scorecard_status": "scored",
-          "scorecard_score": 8.7,
+          "scorecard_score": 8.6,
           "failing_checks": [
             "Branch-Protection",
             "CII-Best-Practices",
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-18T13:28:56Z"
+          "scorecard_date": "2026-12-24T22:09:36Z"
         },
         {
           "system": "MAVEN",
@@ -6399,7 +7814,8 @@
         }
       ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "MAVEN",
@@ -6444,7 +7860,7 @@
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-23T06:40:58Z"
+          "scorecard_date": "2026-12-23T20:34:33Z"
         },
         {
           "system": "MAVEN",
@@ -6459,7 +7875,7 @@
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-23T06:40:58Z"
+          "scorecard_date": "2026-12-23T20:34:33Z"
         },
         {
           "system": "MAVEN",
@@ -6500,13 +7916,14 @@
           "scorecard_date": "2026-11-30"
         }
       ],
-      "scorecard_date": "2026-12-23T06:40:58Z",
-      "graph_status": "resolved"
+      "scorecard_date": "2026-12-23T20:34:33Z",
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "MAVEN",
       "name": "org.apache.httpcomponents.client5:httpclient5",
-      "version": "5.7",
+      "version": "5.6.5",
       "source_repo": "github.com/apache/httpcomponents-client",
       "scorecard_status": "scored",
       "scorecard_score": 7.4,
@@ -6517,9 +7934,61 @@
         "Pinned-Dependencies"
       ],
       "osv_ids": [],
-      "dependencies": [],
+      "dependencies": [
+        {
+          "system": "MAVEN",
+          "name": "org.apache.httpcomponents.core5:httpcore5",
+          "version": "5.4.4",
+          "depth": 1,
+          "source_repo": "github.com/apache/httpcomponents-core",
+          "scorecard_status": "scored",
+          "scorecard_score": 7.6,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Pinned-Dependencies"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "MAVEN",
+          "name": "org.apache.httpcomponents.core5:httpcore5-h2",
+          "version": "5.4.4",
+          "depth": 1,
+          "source_repo": "github.com/apache/httpcomponents-core",
+          "scorecard_status": "scored",
+          "scorecard_score": 7.6,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Pinned-Dependencies"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-30"
+        },
+        {
+          "system": "MAVEN",
+          "name": "org.slf4j:slf4j-api",
+          "version": "1.7.36",
+          "depth": 1,
+          "source_repo": "github.com/qos-ch/slf4j",
+          "scorecard_status": "scored",
+          "scorecard_score": 5.8,
+          "failing_checks": [
+            "Binary-Artifacts",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Pinned-Dependencies",
+            "SAST"
+          ],
+          "osv_ids": [],
+          "scorecard_date": "2026-11-23"
+        }
+      ],
       "scorecard_date": "2026-11-30",
-      "graph_status": "no_graph"
+      "graph_status": "resolved",
+      "fallback_from_version": "5.7"
     },
     {
       "system": "MAVEN",
@@ -6612,7 +8081,8 @@
         }
       ],
       "scorecard_date": "2026-11-23",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     },
     {
       "system": "MAVEN",
@@ -6649,7 +8119,8 @@
         }
       ],
       "scorecard_date": "2026-12-14",
-      "graph_status": "resolved"
+      "graph_status": "resolved",
+      "fallback_from_version": null
     }
   ]
 }

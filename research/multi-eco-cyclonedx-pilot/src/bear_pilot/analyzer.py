@@ -49,6 +49,7 @@ class RootAnalysis:
     dependencies: tuple[DependencyRecord, ...] = field(default_factory=tuple)
     scorecard_date: Optional[str] = None
     graph_status: str = "resolved"  # "resolved" | "no_graph"
+    fallback_from_version: Optional[str] = None
 
 
 def is_scorecard_stale(
@@ -128,6 +129,7 @@ def analyze_root_package(
     version: str,
     max_deps: int = 60,
     check_threshold: int = 5,
+    fallback_from_version: Optional[str] = None,
 ) -> RootAnalysis:
     """Analyze a root package and its resolved runtime dependency tree."""
     nodes, edges = provider.fetch_dependency_graph(system, name, version)
@@ -214,6 +216,7 @@ def analyze_root_package(
         dependencies=tuple(dep_records),
         scorecard_date=root_sc_date,
         graph_status=graph_status,
+        fallback_from_version=fallback_from_version,
     )
 
 

@@ -211,8 +211,9 @@ class SecurityDataClient:
         url: str,
         extra_headers: Optional[dict[str, str]] = None,
         max_retries: int = 3,
+        cache_bust_on_404: bool = False,
     ) -> Optional[bytes]:
-        """Fetch URL bytes; cache-safe None only on 400/404, retry on 429/5xx, fail loud on 403/429 exhaustion."""
+        """Fetch URL bytes; optionally bypass stale CDN 404s once, retry on 429/5xx."""
         headers = {"User-Agent": "bear-inherited-risk-pilot/0.2"}
         if extra_headers:
             headers.update(extra_headers)
@@ -222,12 +223,26 @@ class SecurityDataClient:
                 with urllib.request.urlopen(req, timeout=self.timeout_seconds) as resp:
                     return resp.read()
             except urllib.error.HTTPError as exc:
+                if exc.code == 404 and cache_bust_on_404:
+                    sep = "&" if "?" in url else "?"
+                    busted_url = f"{url}{sep}t={int(time.time() * 1000)}"
+                    return self._urlopen_with_retry(
+                        busted_url,
+                        extra_headers=extra_headers,
+                        max_retries=max_retries,
+                        cache_bust_on_404=False,
+                    )
                 if exc.code in (400, 404):
                     return None
                 if exc.code in (429, 500, 502, 503, 504) and attempt < max_retries - 1:
                     retry_after = exc.headers.get("Retry-After") if exc.headers else None
                     delay = float(retry_after) if retry_after and retry_after.isdigit() else float(2**attempt)
                     time.sleep(min(delay, 10.0))
+                    continue
+                raise
+            except (urllib.error.URLError, TimeoutError, OSError):
+                if attempt < max_retries - 1:
+                    time.sleep(min(float(2**attempt), 10.0))
                     continue
                 raise
         return None
@@ -246,11 +261,18 @@ class SecurityDataClient:
         return text
 
     def _get_json(
-        self, url: str, extra_headers: Optional[dict[str, str]] = None
+        self,
+        url: str,
+        extra_headers: Optional[dict[str, str]] = None,
+        cache_bust_on_404: bool = False,
     ) -> Optional[dict[str, Any]]:
         if url in self._json_cache:
             return self._json_cache[url]
-        raw = self._urlopen_with_retry(url, extra_headers=extra_headers)
+        raw = self._urlopen_with_retry(
+            url,
+            extra_headers=extra_headers,
+            cache_bust_on_404=cache_bust_on_404,
+        )
         if raw is None:
             self._json_cache[url] = None
             return None
@@ -451,7 +473,8 @@ class SecurityDataClient:
 
     def _query_scorecard_raw(self, project_id: str) -> Optional[ScorecardResult]:
         url = f"https://api.securityscorecards.dev/projects/{project_id}"
-        data = self._get_json(url)
+        # Retry once with ?t=<timestamp> to bypass stale CDN edge 404s (scorecard-webapp#1087).
+        data = self._get_json(url, cache_bust_on_404=True)
         if not data or not isinstance(data.get("score"), (int, float)):
             return None
 

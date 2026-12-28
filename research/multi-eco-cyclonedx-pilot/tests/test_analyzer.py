@@ -334,3 +334,72 @@ def test_render_report_notes_version_fallback():
     assert "`1.22.0` (from `1.23.0`)" in report
     assert "Version Fallback Note:" in report
     assert "`axios` (`1.23.0` -> `1.22.0`)" in report
+
+
+def test_scorecard_stale_404_retries_with_cache_buster(monkeypatch):
+    import io
+    import json
+    import urllib.error
+
+    client = SecurityDataClient()
+    client._canonical_repo_cache["github.com/pytest-dev/pytest"] = "github.com/pytest-dev/pytest"
+    seen_urls: list[str] = []
+
+    class DummyResponse:
+        def __init__(self, payload: bytes) -> None:
+            self._payload = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return self._payload
+
+    def fake_urlopen(req, timeout=15.0):
+        seen_urls.append(req.full_url)
+        if "?t=" not in req.full_url:
+            raise urllib.error.HTTPError(
+                req.full_url, 404, "Not Found", {"Age": "335969"}, io.BytesIO(b"")
+            )
+        return DummyResponse(json.dumps({"score": 7.9, "checks": []}).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    sc = client.fetch_scorecard("github.com/pytest-dev/pytest")
+    assert sc is not None
+    assert sc.score == 7.9
+    assert len(seen_urls) == 2
+    assert seen_urls[0] == "https://api.securityscorecards.dev/projects/github.com/pytest-dev/pytest"
+    assert "?t=" in seen_urls[1]
+
+
+def test_urlopen_retries_transient_urlerror(monkeypatch):
+    import json
+    import urllib.error
+
+    client = SecurityDataClient()
+    calls = 0
+
+    class DummyResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return json.dumps({"ok": True}).encode("utf-8")
+
+    def fake_urlopen(req, timeout=15.0):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise urllib.error.URLError(ConnectionResetError("reset"))
+        return DummyResponse()
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("time.sleep", lambda _s: None)
+    assert client._get_json("https://api.deps.dev/v3/test") == {"ok": True}
+    assert calls == 2

@@ -12,12 +12,12 @@
 <text x="690" y="98" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">68/74 scored | 36% weak</text>
 <text x="24" y="158" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">NPM</text>
 <text x="24" y="174" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">273 deps</text>
-<rect x="120.0" y="144" width="447.2" height="14" fill="#2563eb"/>
-<rect x="567.2" y="144" width="108.7" height="14" fill="#94a3b8"/>
+<rect x="120.0" y="144" width="465.6" height="14" fill="#2563eb"/>
+<rect x="585.6" y="144" width="90.3" height="14" fill="#94a3b8"/>
 <rect x="675.9" y="144" width="4.1" height="14" fill="#e2e8f0"/>
 <rect x="120.0" y="164" width="560.0" height="10" fill="#f1f5f9"/>
-<rect x="120.0" y="164" width="330.3" height="10" fill="#f97316"/>
-<text x="690" y="166" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">218/273 scored | 59% weak</text>
+<rect x="120.0" y="164" width="344.6" height="10" fill="#f97316"/>
+<text x="690" y="166" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#334155">227/273 scored | 62% weak</text>
 <text x="24" y="226" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="600" fill="#1e293b">PYPI</text>
 <text x="24" y="242" font-family="Segoe UI, Arial, sans-serif" font-size="11" fill="#64748b">52 deps</text>
 <rect x="120.0" y="212" width="484.6" height="14" fill="#2563eb"/>

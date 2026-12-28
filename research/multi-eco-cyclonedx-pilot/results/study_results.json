@@ -67,15 +67,15 @@
         "good_roots_with_osv_dep": 1,
         "dependencies_total": 273,
         "scorecard_coverage": {
-          "scored": 218,
+          "scored": 227,
           "stale_over_90d": 15,
           "no_repo": 2,
-          "no_scorecard": 53
+          "no_scorecard": 44
         },
         "weak_dependencies": {
-          "total": 161,
-          "direct": 63,
-          "transitive": 98
+          "total": 168,
+          "direct": 65,
+          "transitive": 103
         },
         "vulnerable_dependencies": {
           "total": 3,
@@ -85,37 +85,37 @@
         "top_failing_checks": [
           [
             "CII-Best-Practices",
-            223
+            232
           ],
           [
             "Fuzzing",
-            223
+            232
           ],
           [
             "SAST",
-            174
+            181
           ],
           [
             "Code-Review",
-            169
+            178
           ],
           [
             "Branch-Protection",
-            155
+            162
           ],
           [
             "Maintained",
-            149
+            157
           ]
         ]
       },
       "PYPI": {
         "roots_analyzed": 9,
         "roots_no_graph": 0,
-        "good_roots_count": 7,
-        "good_roots_with_graph": 7,
-        "good_roots_with_inherited_risk": 4,
-        "good_roots_with_weak_dep": 4,
+        "good_roots_count": 8,
+        "good_roots_with_graph": 8,
+        "good_roots_with_inherited_risk": 5,
+        "good_roots_with_weak_dep": 5,
         "good_roots_with_osv_dep": 0,
         "dependencies_total": 52,
         "scorecard_coverage": {
@@ -137,23 +137,23 @@
         "top_failing_checks": [
           [
             "CII-Best-Practices",
-            48
+            50
           ],
           [
             "SAST",
-            30
+            35
           ],
           [
             "Pinned-Dependencies",
-            26
+            27
           ],
           [
             "Token-Permissions",
-            25
+            26
           ],
           [
             "Branch-Protection",
-            23
+            24
           ],
           [
             "Code-Review",
@@ -457,6 +457,19 @@
       },
       {
         "system": "NPM",
+        "name": "has-tostringtag",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:axios",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "1.0.2"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
         "name": "hasown",
         "dependent_root_count": 2,
         "dependent_roots": [
@@ -478,6 +491,19 @@
         ],
         "weak_scorecard_versions": [
           "4.0.3"
+        ],
+        "vulnerable_versions": {}
+      },
+      {
+        "system": "NPM",
+        "name": "once",
+        "dependent_root_count": 2,
+        "dependent_roots": [
+          "NPM:express",
+          "NPM:supertest"
+        ],
+        "weak_scorecard_versions": [
+          "1.4.0"
         ],
         "vulnerable_versions": {}
       },
@@ -590,13 +616,14 @@
           "depth": 1,
           "source_repo": "github.com/kjd/idna",
           "scorecard_status": "scored",
-          "scorecard_score": 8.6,
+          "scorecard_score": 8.7,
           "failing_checks": [
             "CII-Best-Practices",
-            "Code-Review"
+            "Code-Review",
+            "SAST"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-24T03:39:03Z"
+          "scorecard_date": "2026-12-28T04:33:29Z"
         },
         {
           "system": "PYPI",
@@ -610,7 +637,7 @@
             "Signed-Releases"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-25T14:56:31Z"
+          "scorecard_date": "2026-12-27T05:27:13Z"
         }
       ],
       "scorecard_date": "2026-11-30",
@@ -744,9 +771,14 @@
       "name": "pytest",
       "version": "9.2.0",
       "source_repo": "github.com/pytest-dev/pytest",
-      "scorecard_status": "no_scorecard",
-      "scorecard_score": null,
-      "failing_checks": [],
+      "scorecard_status": "scored",
+      "scorecard_score": 7.9,
+      "failing_checks": [
+        "Branch-Protection",
+        "CII-Best-Practices",
+        "Fuzzing",
+        "SAST"
+      ],
       "osv_ids": [],
       "dependencies": [
         {
@@ -813,7 +845,7 @@
           "scorecard_date": "2026-11-30"
         }
       ],
-      "scorecard_date": null,
+      "scorecard_date": "2026-11-30",
       "graph_status": "resolved",
       "fallback_from_version": null
     },
@@ -952,13 +984,14 @@
           "depth": 2,
           "source_repo": "github.com/kjd/idna",
           "scorecard_status": "scored",
-          "scorecard_score": 8.6,
+          "scorecard_score": 8.7,
           "failing_checks": [
             "CII-Best-Practices",
-            "Code-Review"
+            "Code-Review",
+            "SAST"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-24T03:39:03Z"
+          "scorecard_date": "2026-12-28T04:33:29Z"
         }
       ],
       "scorecard_date": "2026-11-30",
@@ -1316,9 +1349,15 @@
       "name": "httpx",
       "version": "0.29.0",
       "source_repo": "github.com/encode/httpx",
-      "scorecard_status": "no_scorecard",
-      "scorecard_score": null,
-      "failing_checks": [],
+      "scorecard_status": "scored",
+      "scorecard_score": 5.7,
+      "failing_checks": [
+        "CII-Best-Practices",
+        "Pinned-Dependencies",
+        "SAST",
+        "Security-Policy",
+        "Token-Permissions"
+      ],
       "osv_ids": [],
       "dependencies": [
         {
@@ -1383,13 +1422,14 @@
           "depth": 1,
           "source_repo": "github.com/kjd/idna",
           "scorecard_status": "scored",
-          "scorecard_score": 8.6,
+          "scorecard_score": 8.7,
           "failing_checks": [
             "CII-Best-Practices",
-            "Code-Review"
+            "Code-Review",
+            "SAST"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-24T03:39:03Z"
+          "scorecard_date": "2026-12-28T04:33:29Z"
         },
         {
           "system": "PYPI",
@@ -1426,7 +1466,7 @@
           "scorecard_date": "2026-11-23"
         }
       ],
-      "scorecard_date": null,
+      "scorecard_date": "2026-12-14",
       "graph_status": "resolved",
       "fallback_from_version": null
     },
@@ -1513,7 +1553,7 @@
       "version": "3.1.2",
       "source_repo": "github.com/pandas-dev/pandas",
       "scorecard_status": "scored",
-      "scorecard_score": 7.9,
+      "scorecard_score": 7.8,
       "failing_checks": [
         "CII-Best-Practices",
         "Signed-Releases",
@@ -1535,7 +1575,7 @@
             "Pinned-Dependencies"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-26T04:25:27Z"
+          "scorecard_date": "2026-12-28T05:02:58Z"
         },
         {
           "system": "PYPI",
@@ -1573,7 +1613,7 @@
           "scorecard_date": "2026-11-23"
         }
       ],
-      "scorecard_date": "2026-12-21T05:22:01Z",
+      "scorecard_date": "2026-12-28T05:22:09Z",
       "graph_status": "resolved",
       "fallback_from_version": null
     },
@@ -1622,7 +1662,7 @@
             "Fuzzing"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-23T15:46:06Z"
+          "scorecard_date": "2026-12-27T14:20:47Z"
         },
         {
           "system": "NPM",
@@ -1910,11 +1950,20 @@
           "version": "1.4.0",
           "depth": 1,
           "source_repo": "github.com/isaacs/once",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 3.6,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-11-09"
         },
         {
           "system": "NPM",
@@ -2079,11 +2128,19 @@
           "version": "1.1.2",
           "depth": 1,
           "source_repo": "github.com/jshttp/vary",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 6.1,
+          "failing_checks": [
+            "Branch-Protection",
+            "CI-Tests",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Vulnerabilities"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-12-22T02:40:05Z"
         },
         {
           "system": "NPM",
@@ -2710,11 +2767,20 @@
           "version": "7.1.3",
           "depth": 2,
           "source_repo": "github.com/isaacs/minipass",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 3.4,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-11-30"
         },
         {
           "system": "NPM",
@@ -2979,11 +3045,18 @@
           "version": "3.1.1",
           "depth": 1,
           "source_repo": "github.com/isaacs/node-touch",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 3.0,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "SAST"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-11-16"
         },
         {
           "system": "NPM",
@@ -3747,11 +3820,20 @@
           "version": "1.4.0",
           "depth": 3,
           "source_repo": "github.com/isaacs/once",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 3.6,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-11-09"
         },
         {
           "system": "NPM",
@@ -3883,11 +3965,19 @@
           "version": "1.0.2",
           "depth": 4,
           "source_repo": "github.com/inspect-js/has-tostringtag",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 3.8,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-11-02"
         },
         {
           "system": "NPM",
@@ -4359,11 +4449,19 @@
           "version": "1.1.2",
           "depth": 2,
           "source_repo": "github.com/jshttp/vary",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 6.1,
+          "failing_checks": [
+            "Branch-Protection",
+            "CI-Tests",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Vulnerabilities"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-12-22T02:40:05Z"
         },
         {
           "system": "NPM",
@@ -4716,11 +4814,19 @@
           "version": "1.0.2",
           "depth": 3,
           "source_repo": "github.com/inspect-js/has-tostringtag",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 3.8,
+          "failing_checks": [
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Maintained",
+            "Pinned-Dependencies",
+            "SAST",
+            "Token-Permissions"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-11-02"
         },
         {
           "system": "NPM",
@@ -5606,7 +5712,7 @@
       "version": "5.113.0",
       "source_repo": "github.com/webpack/webpack",
       "scorecard_status": "scored",
-      "scorecard_score": 6.3,
+      "scorecard_score": 6.4,
       "failing_checks": [
         "Binary-Artifacts",
         "Code-Review",
@@ -6259,11 +6365,20 @@
           "version": "2.0.69",
           "depth": 2,
           "source_repo": "github.com/chicoxyzzy/node-releases",
-          "scorecard_status": "no_scorecard",
-          "scorecard_score": null,
-          "failing_checks": [],
+          "scorecard_status": "scored",
+          "scorecard_score": 4.0,
+          "failing_checks": [
+            "Branch-Protection",
+            "CII-Best-Practices",
+            "Code-Review",
+            "Fuzzing",
+            "Pinned-Dependencies",
+            "SAST",
+            "Security-Policy",
+            "Token-Permissions"
+          ],
           "osv_ids": [],
-          "scorecard_date": null
+          "scorecard_date": "2026-11-30"
         },
         {
           "system": "NPM",
@@ -6352,7 +6467,7 @@
           "scorecard_date": "2026-12-21"
         }
       ],
-      "scorecard_date": "2026-12-26T17:43:04Z",
+      "scorecard_date": "2026-12-28T07:02:28Z",
       "graph_status": "resolved",
       "fallback_from_version": "5.114.4"
     },
@@ -6684,7 +6799,7 @@
             "Token-Permissions"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-26T01:14:00Z"
+          "scorecard_date": "2026-12-27T07:29:51Z"
         }
       ],
       "scorecard_date": "2026-12-21",
@@ -6993,7 +7108,7 @@
             "GHSA-gm45-99xc-r7wv",
             "GHSA-mcr4-qmvw-px4g"
           ],
-          "scorecard_date": "2026-12-25T06:18:04Z"
+          "scorecard_date": "2026-12-28T13:00:03Z"
         },
         {
           "system": "MAVEN",
@@ -7103,7 +7218,7 @@
             "GHSA-mcr4-qmvw-px4g",
             "GHSA-xx22-p4ch-683r"
           ],
-          "scorecard_date": "2026-12-25T06:18:04Z"
+          "scorecard_date": "2026-12-28T13:00:03Z"
         },
         {
           "system": "MAVEN",
@@ -7236,7 +7351,7 @@
           "depth": 1,
           "source_repo": "github.com/google/guava",
           "scorecard_status": "scored",
-          "scorecard_score": 8.7,
+          "scorecard_score": 8.8,
           "failing_checks": [
             "CII-Best-Practices",
             "Code-Review"
@@ -7244,7 +7359,7 @@
           "osv_ids": [
             "GHSA-xxph-c9ww-hj94"
           ],
-          "scorecard_date": "2026-12-23T20:34:33Z"
+          "scorecard_date": "2026-12-27T09:48:14Z"
         },
         {
           "system": "MAVEN",
@@ -7320,7 +7435,7 @@
             "Fuzzing"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-18T13:33:10Z"
+          "scorecard_date": "2026-12-28T12:10:08Z"
         },
         {
           "system": "MAVEN",
@@ -7823,7 +7938,7 @@
       "version": "33.8.0-jre",
       "source_repo": "github.com/google/guava",
       "scorecard_status": "scored",
-      "scorecard_score": 8.7,
+      "scorecard_score": 8.8,
       "failing_checks": [
         "CII-Best-Practices",
         "Code-Review"
@@ -7854,13 +7969,13 @@
           "depth": 1,
           "source_repo": "github.com/google/guava",
           "scorecard_status": "scored",
-          "scorecard_score": 8.7,
+          "scorecard_score": 8.8,
           "failing_checks": [
             "CII-Best-Practices",
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-23T20:34:33Z"
+          "scorecard_date": "2026-12-27T09:48:14Z"
         },
         {
           "system": "MAVEN",
@@ -7869,13 +7984,13 @@
           "depth": 1,
           "source_repo": "github.com/google/guava",
           "scorecard_status": "scored",
-          "scorecard_score": 8.7,
+          "scorecard_score": 8.8,
           "failing_checks": [
             "CII-Best-Practices",
             "Code-Review"
           ],
           "osv_ids": [],
-          "scorecard_date": "2026-12-23T20:34:33Z"
+          "scorecard_date": "2026-12-27T09:48:14Z"
         },
         {
           "system": "MAVEN",
@@ -7916,7 +8031,7 @@
           "scorecard_date": "2026-11-30"
         }
       ],
-      "scorecard_date": "2026-12-23T20:34:33Z",
+      "scorecard_date": "2026-12-27T09:48:14Z",
       "graph_status": "resolved",
       "fallback_from_version": null
     },

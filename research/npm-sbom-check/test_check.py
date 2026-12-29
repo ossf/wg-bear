@@ -89,6 +89,53 @@ class GraphTest(unittest.TestCase):
         self.assertFalse(recovered["target_matches"])
         self.assertEqual(recovered["extra_links"], report["extra_links"])
 
+    def test_gulp_missing_optionals_cancel_extra_versions_in_the_total(self):
+        # Synthetic root over three parents from the Gulp 5.0.1 lock.
+        rows = [
+            package("", "fixture", "1", "watch", "stream", "range"),
+            package("watch", "chokidar", "3.6.0", "old", "events"),
+            package("stream", "glob-stream", "8.0.4", "new"),
+            package("range", "sver", "1.8.4", "semver"),
+            package("old", "glob-parent", "5.1.2"),
+            package("new", "glob-parent", "6.0.2"),
+            package("events", "fsevents", "2.3.3"),
+            package("semver", "semver", "6.3.2"),
+        ]
+        ids = {r["location"]: r["name"] + "@" + r["version"] for r in rows}
+        ids["root"] = ids.pop("")
+        links = {
+            "root": ["watch", "stream", "range"],
+            "watch": ["old", "new"],
+            "stream": ["old", "new"],
+        }
+        report = compare(rows, document(ids, links))
+        self.assertEqual(report["installed_edges"], sum(map(len, links.values())))
+        self.assertEqual(report["missing_components"], [])
+        self.assertEqual(
+            report["unreachable_components"], ["fsevents@2.3.3", "semver@6.3.2"]
+        )
+        self.assertEqual(
+            report["extra_links"],
+            [(ids["watch"], ids["new"]), (ids["stream"], ids["old"])],
+        )
+        self.assertEqual(
+            report["missing_links"],
+            [(ids["watch"], ids["events"]), (ids["range"], ids["semver"])],
+        )
+        self.assertFalse(report["target_matches"])
+
+        links.update(watch=["old", "events"], stream=["new"], range=["semver"])
+        self.assertTrue(compare(rows, document(ids, links))["target_matches"])
+
+        # The same lock on a host without fsevents still has the sver link.
+        rows[1]["to"].remove("events")
+        rows = [r for r in rows if r["location"] != "events"]
+        other = compare(rows, document(ids, links))
+        self.assertTrue(other["target_matches"])
+        self.assertEqual(
+            other["outside_target_links"], [("chokidar@3.6.0", "fsevents@2.3.3")]
+        )
+
     def test_ambiguous_install_paths(self):
         self.query[0]["to"].append("other")
         self.query.append(package("other", "a", "2"))

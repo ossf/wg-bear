@@ -136,11 +136,42 @@ class GraphTest(unittest.TestCase):
             other["outside_target_links"], [("chokidar@3.6.0", "fsevents@2.3.3")]
         )
 
-    def test_ambiguous_install_paths(self):
-        self.query[0]["to"].append("other")
-        self.query.append(package("other", "a", "2"))
-        with self.assertRaisesRegex(ValueError, "multiple installed paths"):
-            compare(self.query, document(self.ids, {}))
+    def test_installed_copies_contribute_distinct_links_once(self):
+        # Both copies of a@2 use d@1, but they resolve different versions of c.
+        rows = [
+            package("", "root", "1", "a", "b"),
+            package("a", "a", "2", "c", "d"),
+            package("b", "b", "1", "b/a"),
+            package("b/a", "a", "2", "b/c", "d"),
+            package("c", "c", "5"),
+            package("b/c", "c", "6"),
+            package("d", "d", "1"),
+        ]
+        ids = {**self.ids, "B": "b@1", "C5": "c@5", "C6": "c@6", "D": "d@1"}
+        links = {"R": ["A", "B"], "B": ["A"], "A": ["C5", "D"]}
+        incomplete = compare(rows, document(ids, links))
+        self.assertFalse(incomplete["target_matches"])
+        self.assertEqual(incomplete["missing_links"], [("a@2", "c@6")])
+
+        links["A"].append("C6")
+        report = compare(rows, document(ids, links))
+        self.assertTrue(report["target_matches"])
+        self.assertEqual(report["installed_dependencies"], 5)
+        self.assertEqual(report["installed_edges"], 6)
+
+    def test_selected_subtree_excludes_children_of_other_copies(self):
+        rows = [
+            package("", "root", "1", "a", "b"),
+            package("a", "a", "2", "c"),
+            package("c", "c", "5"),
+            package("b", "b", "1", "b/a"),
+            package("b/a", "a", "2", "b/c"),
+            package("b/c", "c", "6"),
+        ]
+        bom = document({"A": "a@2", "C": "c@6"}, {"A": ["C"]})
+        report = compare(rows, bom, root="b/a")
+        self.assertTrue(report["target_matches"])
+        self.assertEqual(report["installed_dependencies"], 1)
 
     def test_ambiguous_component_references(self):
         with self.assertRaisesRegex(ValueError, "multiple component"):

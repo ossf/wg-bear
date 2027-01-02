@@ -44,8 +44,7 @@ def installation(rows, root):
         if not row.get("name") or not row.get("version"):
             raise ValueError(f"missing package identity at {loc!r}")
         keys[loc] = row["name"] + "@" + row["version"]
-    if len(set(keys.values())) != len(keys):
-        raise ValueError("multiple installed paths for one name@version")
+    # Each reachable copy contributes its own children. Count shared version pairs once.
     edges = {(key, keys[to]) for loc, key in keys.items() for to in targets[loc]}
     return keys[root], set(keys.values()), edges
 

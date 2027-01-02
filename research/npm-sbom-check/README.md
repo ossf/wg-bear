@@ -82,7 +82,16 @@ See [Syft #5746](https://github.com/anchore/syft/issues/5746) and
 
 The checker follows npm's resolved `location` and `to` fields from the chosen
 root. It joins CycloneDX `dependsOn` entries by `bom-ref`, then compares
-ordered parent and child pairs by npm name and version. The report separates five cases.
+ordered parent and child pairs by npm name and version.
+
+If npm installs `a@2` twice, one copy might resolve `c@5` and the other
+`c@6`. When both copies are reachable, the checker expects both links from
+the single `a@2` component in the SBOM. A link shared by both copies counts
+once. Selecting just one copy with `--root` limits traversal to its subtree.
+The resulting counts describe package versions and cannot identify which
+physical copy supplied a link in the SBOM.
+
+The report separates five cases.
 
 - Packages absent from the inventory (`missing_components`).
 - Absent links between two listed packages (`missing_links`).
@@ -97,8 +106,8 @@ when outside-target links should also fail the check. The JSON field
 `target_matches` always describes the graph restricted to installed packages.
 
 Use complete npm query output and CycloneDX JSON with versioned npm package
-URLs. The checker rejects multiple paths or distinct references for the same
-package version because a name and version alone cannot distinguish them.
+URLs. The checker still rejects duplicate rows for one npm location and
+distinct CycloneDX references for the same npm name and version.
 It ignores non-npm components and does not validate the entire CycloneDX schema.
 An installed package may never execute.
 

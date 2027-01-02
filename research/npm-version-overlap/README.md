@@ -45,3 +45,38 @@ install paths. Aliases use the recorded package name. The script assumes
 registry packages and rejects workspace links. It does not resolve dependency
 paths or establish what ships in either product. This two-site example measures
 overlap only. It makes no claim about package quality or ecosystem prevalence.
+
+## Does the result depend on development or optional entries?
+
+Removing entries marked `dev: true` reduces the number of shared names from
+242 to 221. Removing `optional: true` instead leaves 241. All three runs have
+25 partially overlapping names, but excluding dev entries moves
+`glob-parent` out of that group and `strip-ansi` into it. Excluding optional
+entries leaves the group unchanged. These filters check lockfile flags
+independently. They do not simulate an npm install on a particular platform.
+
+Run this after downloading the two files above. The script compares the
+actual package names, so a change in membership cannot hide behind equal counts.
+
+```sh
+python3 - <<'PY'
+import json
+from pathlib import Path
+from compare import compare, inventory
+
+locks = [json.loads(Path(f).read_text()) for f in ("zarf.json", "oss-crs.json")]
+for flag in (None, "dev", "optional"):
+    inputs = []
+    for lock in locks:
+        packages = {k: v for k, v in lock["packages"].items() if not v.get(flag)}
+        inputs.append(inventory(dict(lock, packages=packages)))
+    rows = list(compare(*inputs))
+    partial = {name for name, group, *_ in rows if group == "partial"}
+    print(flag or "all", len(rows), len(partial))
+    if flag is None:
+        baseline = partial
+    else:
+        print("left the group:", sorted(baseline - partial))
+        print("joined the group:", sorted(partial - baseline))
+PY
+```
